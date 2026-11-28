@@ -19,6 +19,9 @@ export default function ThemeToggle() {
     setDark(next);
     document.documentElement.classList.toggle('dark', next);
     localStorage.setItem('theme', next ? 'dark' : 'light');
+    // Keep <meta name="color-scheme"> in sync so native UI (scrollbars,
+    // form controls) follows the pinned scheme, per the dark-mode guide.
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', next ? 'dark' : 'light');
   }
 
   return (

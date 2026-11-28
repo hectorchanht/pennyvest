@@ -21,6 +21,7 @@
 
 /* Light theme (default) */
 :root {
+  color-scheme: light;
   --brand-green: oklch(0.50 0.17 155);
   --brand-teal: oklch(0.55 0.14 190);
   --brand-green-light: oklch(0.75 0.14 155);
@@ -36,6 +37,7 @@
 
 /* Dark theme */
 .dark {
+  color-scheme: dark;
   --brand-green: oklch(0.72 0.17 155);
   --brand-teal: oklch(0.70 0.14 190);
   --brand-green-light: oklch(0.82 0.14 155);

@@ -38,7 +38,7 @@ export default function ProfileSelector({
 
   const activeProfile = profiles.find((p) => p.slug === selectedProfile);
 
-  const sortedStrategies = [...strategies].sort((a, b) => {
+  const sortedStrategies = strategies.toSorted((a, b) => {
     const weightA = activeProfile?.weights[a.slug] ?? 0;
     const weightB = activeProfile?.weights[b.slug] ?? 0;
     return weightB - weightA;

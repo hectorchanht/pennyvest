@@ -38,7 +38,7 @@ function formatChange(change: number | null): { text: string; className: string 
 }
 
 export default function HoldingsTable({ allocations, labels, prices, priceLabels }: HoldingsTableProps) {
-  const sorted = [...allocations].sort((a, b) => b.weight - a.weight);
+  const sorted = allocations.toSorted((a, b) => b.weight - a.weight);
   const showPrices = Boolean(prices && priceLabels);
 
   return (

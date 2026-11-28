@@ -207,7 +207,7 @@ export default function SponsoredVerifySection() {
             value={licenseKey}
             onChange={(e) => setLicenseKey(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') verify();
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) verify();
             }}
             placeholder={t('licensePlaceholder')}
             autoComplete="off"

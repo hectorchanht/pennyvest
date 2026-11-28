@@ -63,7 +63,7 @@ export default function EnhancedHoldingsTable({
   // Normalise weights among holdings so they sum to investedRatio of the portfolio
   const totalWeight = allocations.reduce((sum, a) => sum + a.weight, 0);
 
-  const sorted = [...allocations].sort((a, b) => b.weight - a.weight);
+  const sorted = allocations.toSorted((a, b) => b.weight - a.weight);
 
   const cashMarketValue = portfolioValue * (cashRatio / 100);
 

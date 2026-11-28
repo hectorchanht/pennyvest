@@ -18,7 +18,7 @@ export default function AllocationSidebar({
   allocations,
   labels,
 }: AllocationSidebarProps) {
-  const sorted = [...allocations].sort((a, b) => b.weight - a.weight);
+  const sorted = allocations.toSorted((a, b) => b.weight - a.weight);
 
   return (
     <div className="sticky top-20 space-y-4">
