@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/lib/auth/server';
+import { getSessionUserFromRequest } from '@/lib/auth/server';
 import { sql } from '@/lib/db';
 import { calculateResult } from '@/lib/questionnaire/questions';
 
@@ -23,9 +23,9 @@ async function ensureTable() {
   tableReady = true;
 }
 
-export async function GET() {
-  const { data: session } = await auth.getSession();
-  if (!session?.user) {
+export async function GET(request: Request) {
+  const user = await getSessionUserFromRequest(request);
+  if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -34,7 +34,7 @@ export async function GET() {
   const rows = await sql`
     SELECT answers, overall_score, risk_band, profile_slug, section_scores, updated_at
     FROM questionnaire_results
-    WHERE user_id = ${session.user.id}
+    WHERE user_id = ${user.id}
     ORDER BY updated_at DESC
     LIMIT 1
   `;
@@ -57,8 +57,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { data: session } = await auth.getSession();
-  if (!session?.user) {
+  const user = await getSessionUserFromRequest(request);
+  if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   // Upsert: update if exists, insert if not
   const existing = await sql`
     SELECT id FROM questionnaire_results
-    WHERE user_id = ${session.user.id}
+    WHERE user_id = ${user.id}
     LIMIT 1
   `;
 
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     await sql`
       INSERT INTO questionnaire_results (user_id, answers, overall_score, risk_band, profile_slug, section_scores)
       VALUES (
-        ${session.user.id},
+        ${user.id},
         ${JSON.stringify(answers)},
         ${result.overallScore},
         ${result.riskBand},
