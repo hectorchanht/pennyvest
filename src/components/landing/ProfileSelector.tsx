@@ -58,7 +58,7 @@ export default function ProfileSelector({
   return (
     <div className="w-full">
       {/* Glowing Profile Buttons */}
-      <div className="flex justify-center gap-3 mb-10">
+      <div className="flex flex-wrap justify-center gap-3 mb-10">
         {profiles.map((profile) => (
           <button
             key={profile.slug}
@@ -67,7 +67,7 @@ export default function ProfileSelector({
               track('risk_profile_selected', { profile: profile.slug });
             }}
             data-active={selectedProfile === profile.slug}
-            className="profile-btn-glow px-6 py-2.5 rounded-full text-sm font-medium text-text-primary transition-all duration-300 cursor-pointer"
+            className="profile-btn-glow min-w-0 max-w-full px-6 py-2.5 rounded-full text-sm font-medium text-text-primary transition-all duration-300 cursor-pointer"
           >
             {profile.name}
           </button>
