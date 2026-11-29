@@ -6,6 +6,8 @@ import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 import { Bitcoin, ClipboardList, Cpu, Factory, Gem, LogIn, LogOut, Users } from 'lucide-react';
 import { authClient } from '@/lib/auth/client';
+import { IconButton } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 import LanguageSwitcher from './LanguageSwitcher';
 import ThemeToggle from './ThemeToggle';
 
@@ -85,17 +87,18 @@ export default function Header() {
                 <span className="hidden sm:block text-sm text-text-secondary">
                   {session.data.user.name || session.data.user.email}
                 </span>
-                <button
-                  onClick={async () => {
-                    await authClient.signOut();
-                    window.location.href = '/';
-                  }}
-                  aria-label={tAuth('signOut')}
-                  title={tAuth('signOut')}
-                  className="flex size-9 items-center justify-center rounded-md text-text-secondary hover:text-text-primary hover:bg-surface transition-colors"
-                >
-                  <LogOut className="size-4" />
-                </button>
+                <AstryxScope>
+                  <IconButton
+                    variant="ghost"
+                    label={tAuth('signOut')}
+                    tooltip={tAuth('signOut')}
+                    icon={<LogOut className="size-4" />}
+                    onClick={async () => {
+                      await authClient.signOut();
+                      window.location.href = '/';
+                    }}
+                  />
+                </AstryxScope>
               </div>
             ) : (
               <Link

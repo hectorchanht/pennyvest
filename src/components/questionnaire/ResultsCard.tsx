@@ -2,7 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/components/ui/button';
+import { Button } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 import type { QuestionnaireResult } from '@/lib/questionnaire/types';
 
 const profileColors: Record<string, string> = {
@@ -80,24 +81,18 @@ export default function ResultsCard({ result, hideActions }: { result: Questionn
 
       {/* CTA */}
       {!hideActions && (
-        <div className="flex flex-col gap-3 pt-4">
+        <AstryxScope className="flex flex-col gap-3 pt-4">
           <Link href="/profiles">
-            <Button
-              className="w-full bg-brand-green text-black hover:bg-brand-green/90"
-              size="lg"
-            >
-              {t('viewPortfolio')}
-            </Button>
+            <Button variant="primary" size="lg" width="100%" label={t('viewPortfolio')} />
           </Link>
           <Button
-            variant="outline"
+            variant="secondary"
             size="lg"
-            className="w-full"
+            width="100%"
+            label={t('retake')}
             onClick={() => window.location.reload()}
-          >
-            {t('retake')}
-          </Button>
-        </div>
+          />
+        </AstryxScope>
       )}
     </div>
   );

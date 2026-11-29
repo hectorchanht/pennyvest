@@ -3,13 +3,8 @@
 import { useLocale } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/navigation';
 import { Globe } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
+import { DropdownMenu } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 
 export default function LanguageSwitcher() {
   const locale = useLocale();
@@ -21,31 +16,28 @@ export default function LanguageSwitcher() {
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          'flex size-9 items-center justify-center rounded-md transition-colors',
-          'hover:bg-surface text-text-secondary hover:text-text-primary'
-        )}
-        aria-label="Switch language"
-        title="Switch language"
-      >
-        <Globe className="size-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="bottom" sideOffset={8}>
-        <DropdownMenuItem
-          className={cn(locale === 'en' && 'font-semibold')}
-          onClick={() => switchLocale('en')}
-        >
-          English
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          className={cn(locale === 'zh-HK' && 'font-semibold')}
-          onClick={() => switchLocale('zh-HK')}
-        >
-          中文 (繁體)
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <AstryxScope>
+      <DropdownMenu
+        button={{
+          label: 'Switch language',
+          tooltip: 'Switch language',
+          isIconOnly: true,
+          variant: 'ghost',
+          icon: <Globe className="size-4" />,
+        }}
+        items={[
+          {
+            id: 'en',
+            label: locale === 'en' ? <strong>English</strong> : 'English',
+            onClick: () => switchLocale('en'),
+          },
+          {
+            id: 'zh-HK',
+            label: locale === 'zh-HK' ? <strong>中文 (繁體)</strong> : '中文 (繁體)',
+            onClick: () => switchLocale('zh-HK'),
+          },
+        ]}
+      />
+    </AstryxScope>
   );
 }

@@ -1,0 +1,64 @@
+/*
+ * Astryx scope wiring for PennyVest (fleet optimization wave, step 3).
+ *
+ * Import order (globals.css): Tailwind sheet FIRST, then
+ * @astryxdesign/core/astryx.css, then @dawn-studio/astryx-theme/theme.css,
+ * then this file. The pilot's make-or-break rule: Astryx CSS must come
+ * AFTER Tailwind or its preflight silently strips Astryx control styling.
+ *
+ * Scoping: only control subtrees are wrapped in
+ * [data-astryx-theme="dawn"].astryx-scope — never whole panels — because
+ * the theme's reset layer restyles h1–h6/p/small/code/hr inside a scope.
+ *
+ * Mode: the app's own theme mechanism is the .dark class on <html>
+ * (localStorage 'theme', system default). The scope's color-scheme
+ * follows it, which is what makes the theme's light-dark() tokens flip.
+ *
+ * Brand mapping (flagged decision, RealUFO precedent): PennyVest's brand
+ * is green (hue 155), not the Dawn teal. Inside scopes ONLY, the accent
+ * token family is re-pointed at the app's own brand tokens so Astryx
+ * controls speak PennyVest's accent; surfaces/text/border are mapped to
+ * the app's semantic tokens so fields and cards sit in the app's own
+ * surface system. The canonical Dawn values stay in
+ * @dawn-studio/astryx-theme — nothing here forks them app-wide; these
+ * overrides exist only inside .astryx-scope subtrees.
+ */
+
+.astryx-scope {
+  color-scheme: light;
+
+  /* §8 accent family → PennyVest brand green (values mirror globals.css:
+     light --brand-green / --brand-green-dark, dark --brand-green).
+     On-accent is black in both modes — the app's primary buttons have
+     always been black-on-green (contrast ≈4.7:1 light, ≈9.8:1 dark). */
+  --color-accent: light-dark(oklch(0.5 0.17 155), oklch(0.72 0.17 155));
+  --color-on-accent: #000;
+  --color-text-accent: light-dark(oklch(0.4 0.17 155), oklch(0.72 0.17 155));
+  --color-icon-accent: light-dark(oklch(0.4 0.17 155), oklch(0.72 0.17 155));
+  --color-accent-muted: light-dark(
+    oklch(0.5 0.17 155 / 0.14),
+    oklch(0.72 0.17 155 / 0.16)
+  );
+
+  /* Surfaces / text / border → the app's semantic tokens (these flip via
+     the .dark class, independently of color-scheme). */
+  --color-background-body: var(--semantic-background);
+  --color-background-surface: var(--semantic-surface);
+  --color-background-card: var(--semantic-surface);
+  --color-background-popover: var(--semantic-surface);
+  --color-background-muted: var(--semantic-surface-hover);
+  --color-text-primary: var(--semantic-text-primary);
+  --color-text-secondary: var(--semantic-text-secondary);
+  --color-text-disabled: var(--semantic-text-muted);
+  --color-border: var(--semantic-border);
+
+  /* Type → the app's font stacks (next/font variables live on <html>). */
+  --font-family-body: var(--font-inter), var(--font-noto-sans-tc), system-ui,
+    sans-serif;
+  --font-family-heading: var(--font-inter), var(--font-noto-sans-tc), system-ui,
+    sans-serif;
+}
+
+html.dark .astryx-scope {
+  color-scheme: dark;
+}

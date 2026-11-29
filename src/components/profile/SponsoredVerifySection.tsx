@@ -9,7 +9,8 @@ import {
   TIP_LICENSE_STORAGE_KEY,
 } from '@/lib/sponsored';
 import { Check, Copy } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton, Switch, TextInput } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 
 type Status = 'idle' | 'verifying' | 'error';
@@ -122,7 +123,7 @@ export default function SponsoredVerifySection() {
 
   const copyKey = async () => {
     const key = licenseKey.trim();
-    if (!key) return;
+    if (!key || status === 'verifying') return;
     let ok = false;
     try {
       if (navigator.clipboard?.writeText) {
@@ -173,72 +174,61 @@ export default function SponsoredVerifySection() {
             <p className="text-sm font-medium text-text-primary">
               {t('verifiedThanks')}
             </p>
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-              <div>
-                <span className="text-sm text-text-primary">
-                  {t('hideStripLabel')}
-                </span>
-                <p className="text-xs text-text-muted">{t('hideStripNote')}</p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={hideStrip}
-                aria-label={t('hideStripLabel')}
-                onClick={() => setStripHidden(!hideStrip)}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                  hideStrip ? 'bg-brand-green' : 'bg-border'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                    hideStrip ? 'left-[22px]' : 'left-0.5'
-                  }`}
+            <div className="rounded-lg border border-border px-3 py-2.5">
+              <AstryxScope>
+                <Switch
+                  label={t('hideStripLabel')}
+                  description={t('hideStripNote')}
+                  value={hideStrip}
+                  onChange={(checked) => setStripHidden(checked)}
+                  labelSpacing="spread"
+                  width="100%"
                 />
-              </button>
+              </AstryxScope>
             </div>
           </div>
         ) : (
           <p className="text-sm text-text-secondary">{t('verifyPrompt')}</p>
         )}
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={licenseKey}
-            onChange={(e) => setLicenseKey(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) verify();
-            }}
-            placeholder={t('licensePlaceholder')}
-            autoComplete="off"
-            spellCheck={false}
-            disabled={status === 'verifying'}
-            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-green focus:outline-none disabled:opacity-50"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-9 shrink-0 self-center"
+        <AstryxScope className="flex gap-2">
+          <div className="min-w-0 flex-1">
+            <TextInput
+              label={t('licensePlaceholder')}
+              size="lg"
+              isLabelHidden
+              type="text"
+              value={licenseKey}
+              onChange={(v) => setLicenseKey(v)}
+              onEnter={verify}
+              placeholder={t('licensePlaceholder')}
+              autoComplete="off"
+              hasSpellCheck={false}
+              isDisabled={status === 'verifying'}
+              width="100%"
+            />
+          </div>
+          <IconButton
+            variant="secondary"
+            label={copied ? t('copied') : t('copyKey')}
+            icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
             onClick={copyKey}
-            disabled={!licenseKey.trim() || status === 'verifying'}
-            aria-label={copied ? t('copied') : t('copyKey')}
-            title={copied ? t('copied') : t('copyKey')}
-          >
-            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-          </Button>
-        </div>
+            isDisabled={!licenseKey.trim() || status === 'verifying'}
+          />
+        </AstryxScope>
         {status === 'error' && (
           <p className="text-sm text-destructive">{t('verifyError')}</p>
         )}
-        <Button
-          onClick={verify}
-          disabled={status === 'verifying'}
-          className="w-full bg-brand-green text-black hover:bg-brand-green/90"
-          size="lg"
-        >
-          {status === 'verifying' ? t('verifying') : t('verify')}
-        </Button>
+        <AstryxScope>
+          <Button
+            variant="primary"
+            size="lg"
+            width="100%"
+            label={status === 'verifying' ? t('verifying') : t('verify')}
+            onClick={verify}
+            isDisabled={status === 'verifying'}
+            isLoading={status === 'verifying'}
+          />
+        </AstryxScope>
       </CardContent>
     </Card>
   );

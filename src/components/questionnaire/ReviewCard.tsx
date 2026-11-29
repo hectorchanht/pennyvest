@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { cn } from '@/lib/utils';
+import { Button } from '@astryxdesign/core';
 import { sections } from '@/lib/questionnaire/questions';
 import type { QuestionnaireResult } from '@/lib/questionnaire/types';
-import { Button } from '@/components/ui/button';
+import AstryxScope from '@/components/astryx/AstryxScope';
+import QuestionOptions from './QuestionOptions';
 import ResultsCard from './ResultsCard';
 
 interface ReviewCardProps {
@@ -41,26 +42,15 @@ export default function ReviewCard({
     return '—';
   }
 
-  function handleOptionClick(questionId: string, question: typeof sections[0]['questions'][0], idx: number) {
-    if (question.multiSelect) {
-      const current = Array.isArray(answers[questionId]) ? [...(answers[questionId] as number[])] : [];
-      const isNone = question.options[idx]?.score === 0;
-      if (isNone) {
-        onAnswerChange(questionId, current.includes(idx) ? [] : [idx]);
-      } else {
-        const noneIdx = question.options.findIndex((o) => o.score === 0);
-        let next = current.filter((i) => i !== noneIdx);
-        if (next.includes(idx)) {
-          next = next.filter((i) => i !== idx);
-        } else {
-          next.push(idx);
-        }
-        onAnswerChange(questionId, next);
-      }
-    } else {
-      onAnswerChange(questionId, idx);
-      setEditingId(null);
-    }
+  function handleOptionsChange(
+    questionId: string,
+    question: (typeof sections)[0]['questions'][0],
+    indices: number | number[]
+  ) {
+    onAnswerChange(questionId, indices);
+    // Single-select commits and closes; multi-select stays open for the
+    // explicit Done button (same behaviour as the old option buttons).
+    if (!question.multiSelect) setEditingId(null);
   }
 
   return (
@@ -77,7 +67,6 @@ export default function ReviewCard({
             {section.questions.map((q, qIdx) => {
               const isEditing = editingId === q.id;
               const answer = answers[q.id];
-              const multiSelected = Array.isArray(answer) ? answer : [];
 
               return (
                 <div
@@ -95,48 +84,35 @@ export default function ReviewCard({
                         </p>
                       )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setEditingId(isEditing ? null : q.id)}
-                      className="shrink-0 text-text-muted"
-                    >
-                      {isEditing ? t('done') : t('edit')}
-                    </Button>
+                    <AstryxScope className="shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        label={isEditing ? t('done') : t('edit')}
+                        onClick={() => setEditingId(isEditing ? null : q.id)}
+                      />
+                    </AstryxScope>
                   </div>
 
                   {isEditing && (
                     <div className="space-y-2 pt-1">
-                      {q.options.map((option, i) => {
-                        const active = q.multiSelect
-                          ? multiSelected.includes(i)
-                          : answer === i;
-
-                        return (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => handleOptionClick(q.id, q, i)}
-                            className={cn(
-                              'w-full rounded-lg border px-3 py-2 text-left text-sm transition-all',
-                              'hover:border-brand-green/50 hover:bg-surface-hover',
-                              active
-                                ? 'border-brand-green bg-brand-green/10 text-text-primary'
-                                : 'border-border bg-background text-text-secondary'
-                            )}
-                          >
-                            {t(`q.${q.id}.o.${i}` as 'q.c1.o.0')}
-                          </button>
-                        );
-                      })}
+                      <QuestionOptions
+                        groupLabel={t(`q.${q.id}.text` as 'q.c1.text')}
+                        multiSelect={!!q.multiSelect}
+                        labels={q.options.map((_, i) => t(`q.${q.id}.o.${i}` as 'q.c1.o.0'))}
+                        noneIndex={q.options.findIndex((o) => o.score === 0)}
+                        selected={answer}
+                        onSelect={(indices) => handleOptionsChange(q.id, q, indices)}
+                      />
                       {q.multiSelect && (
-                        <Button
-                          size="sm"
-                          className="mt-2 bg-brand-green text-black hover:bg-brand-green/90"
-                          onClick={() => setEditingId(null)}
-                        >
-                          {t('done')}
-                        </Button>
+                        <AstryxScope>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            label={t('done')}
+                            onClick={() => setEditingId(null)}
+                          />
+                        </AstryxScope>
                       )}
                     </div>
                   )}
@@ -148,14 +124,9 @@ export default function ReviewCard({
       </div>
 
       <div className="pt-4">
-        <Button
-          variant="outline"
-          size="lg"
-          className="w-full"
-          onClick={onRetake}
-        >
-          {t('retake')}
-        </Button>
+        <AstryxScope>
+          <Button variant="secondary" size="lg" width="100%" label={t('retake')} onClick={onRetake} />
+        </AstryxScope>
       </div>
     </div>
   );

@@ -6,7 +6,8 @@ import { Link } from '@/i18n/navigation';
 import { authClient } from '@/lib/auth/client';
 import { calculateResult } from '@/lib/questionnaire/questions';
 import type { QuestionnaireResult } from '@/lib/questionnaire/types';
-import { Button } from '@/components/ui/button';
+import { Button } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { ClipboardList, LogIn, LogOut, User } from 'lucide-react';
 import ReviewCard from '@/components/questionnaire/ReviewCard';
@@ -79,15 +80,17 @@ export default function ProfilePage() {
           </div>
           <h1 className="text-2xl font-bold text-text-primary">{t('title')}</h1>
           <p className="text-sm text-text-secondary">{t('signInPrompt')}</p>
-          <Link href="/auth/sign-in?callbackUrl=/profile">
-            <Button
-              className="w-full bg-brand-green text-black hover:bg-brand-green/90"
-              size="lg"
-            >
-              <LogIn className="size-4" />
-              {t('signInButton')}
-            </Button>
-          </Link>
+          <AstryxScope>
+            <Link href="/auth/sign-in?callbackUrl=/profile">
+              <Button
+                variant="primary"
+                size="lg"
+                width="100%"
+                label={t('signInButton')}
+                icon={<LogIn className="size-4" />}
+              />
+            </Link>
+          </AstryxScope>
           <div className="pt-2 text-left">
             <SponsoredVerifySection />
           </div>
@@ -172,33 +175,36 @@ export default function ProfilePage() {
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-text-muted">{t('notAssessed')}</p>
-              <Link href="/questionnaire">
-                <Button
-                  className="w-full bg-brand-green text-black hover:bg-brand-green/90"
-                  size="lg"
-                >
-                  <ClipboardList className="size-4" />
-                  {t('takeQuiz')}
-                </Button>
-              </Link>
+              <AstryxScope>
+                <Link href="/questionnaire">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    width="100%"
+                    label={t('takeQuiz')}
+                    icon={<ClipboardList className="size-4" />}
+                  />
+                </Link>
+              </AstryxScope>
             </div>
           )}
         </CardContent>
       </Card>
 
       {/* Sign out */}
-      <Button
-        variant="outline"
-        size="lg"
-        className="w-full"
-        onClick={async () => {
-          await authClient.signOut();
-          window.location.href = '/';
-        }}
-      >
-        <LogOut className="size-4" />
-        {tAuth('signOut')}
-      </Button>
+      <AstryxScope>
+        <Button
+          variant="secondary"
+          size="lg"
+          width="100%"
+          label={tAuth('signOut')}
+          icon={<LogOut className="size-4" />}
+          onClick={async () => {
+            await authClient.signOut();
+            window.location.href = '/';
+          }}
+        />
+      </AstryxScope>
     </div>
   );
 }

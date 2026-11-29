@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 
 interface DataSectionProps {
   slug: string;
@@ -78,13 +80,15 @@ export default function DataSection({
       <Card className="border-destructive">
         <CardContent className="py-4">
           <p className="text-sm text-text-secondary mb-3">{labels.error}</p>
-          <button
-            onClick={fetchData}
-            className="inline-flex items-center gap-1.5 text-sm text-primary underline hover:no-underline"
-          >
-            <RotateCcw className="size-3.5" />
-            {labels.retry}
-          </button>
+          <AstryxScope>
+            <Button
+              variant="ghost"
+              size="sm"
+              label={labels.retry}
+              icon={<RotateCcw className="size-3.5" />}
+              onClick={fetchData}
+            />
+          </AstryxScope>
         </CardContent>
       </Card>
     );

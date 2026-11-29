@@ -9,15 +9,18 @@
 //      HERE (signs in this context — the path that reaches the
 //      home-screen web app, whose cookie jar the browser link can't).
 // Passwords are retired: there is no password field anywhere anymore.
+//
+// Controls are Astryx (fleet optimization wave, step 3): TextInput/Button
+// inside AstryxScope subtrees. Astryx isDisabled is aria-only, so the
+// submit handlers keep outcome guards (loading / code-length) — the same
+// contract the native `disabled` attributes enforced before.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { Button, TextInput } from '@astryxdesign/core';
 import { authClient } from '@/lib/auth/client';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/components/ui/button';
-
-const inputCls =
-  'w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-green focus:outline-none focus:ring-1 focus:ring-brand-green';
+import AstryxScope from '@/components/astryx/AstryxScope';
 
 export default function PasswordlessAuthForm({
   mode,
@@ -38,6 +41,7 @@ export default function PasswordlessAuthForm({
 
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || !email.trim()) return;
     setError('');
     setLoading(true);
     try {
@@ -59,6 +63,7 @@ export default function PasswordlessAuthForm({
 
   async function handleCodeSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || code.length !== 6) return;
     setError('');
     setLoading(true);
     try {
@@ -103,28 +108,27 @@ export default function PasswordlessAuthForm({
 
         {phase === 'email' ? (
           <form onSubmit={handleEmailSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium text-text-secondary">
-                {t('emailLabel')}
-              </label>
-              <input
-                id="email"
+            <AstryxScope className="space-y-4">
+              <TextInput
+                label={t('emailLabel')}
+                size="lg"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className={inputCls}
+                onChange={(v) => setEmail(v)}
+                isRequired
                 placeholder={t('emailPlaceholder')}
+                width="100%"
               />
-            </div>
-            <Button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-brand-green text-black hover:bg-brand-green/90"
-              size="lg"
-            >
-              {loading ? t('sendingCode') : t('sendCode')}
-            </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                width="100%"
+                label={loading ? t('sendingCode') : t('sendCode')}
+                isDisabled={loading}
+                isLoading={loading}
+              />
+            </AstryxScope>
             <p className="text-center text-xs leading-relaxed text-text-muted">
               {t('passwordlessNote')}
               {mode === 'sign-up' ? ` ${t('signUpNote')}` : ''}
@@ -132,50 +136,50 @@ export default function PasswordlessAuthForm({
           </form>
         ) : (
           <form onSubmit={handleCodeSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="code" className="text-sm font-medium text-text-secondary">
-                {t('codeLabel')}
-              </label>
-              <input
-                id="code"
+            <AstryxScope className="space-y-4">
+              <TextInput
+                label={t('codeLabel')}
+                size="lg"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                required
-                className={`${inputCls} text-center text-lg font-bold tracking-[0.35em]`}
+                onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+                isRequired
                 placeholder={t('codePlaceholder')}
+                width="100%"
               />
-            </div>
-            <Button
-              type="submit"
-              disabled={loading || code.length !== 6}
-              className="w-full bg-brand-green text-black hover:bg-brand-green/90"
-              size="lg"
-            >
-              {loading ? t('verifying') : t('verifyCode')}
-            </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                width="100%"
+                label={loading ? t('verifying') : t('verifyCode')}
+                isDisabled={loading || code.length !== 6}
+                isLoading={loading}
+              />
+            </AstryxScope>
             <p className="text-center text-xs leading-relaxed text-text-muted">
               {t('homeScreenNote')}
             </p>
-            <div className="flex items-center justify-between text-xs">
-              <button
-                type="button"
+            <AstryxScope className="flex items-center justify-between">
+              <Button
+                variant="ghost"
+                size="sm"
+                label={t('changeEmail')}
                 onClick={() => {
                   setPhase('email');
                   setCode('');
                   setError('');
                 }}
-                className="text-text-secondary hover:text-text-primary"
-              >
-                {t('changeEmail')}
-              </button>
-              <button
-                type="button"
-                disabled={loading}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                label={t('resendCode')}
+                isDisabled={loading}
                 onClick={async () => {
+                  if (loading) return;
                   setError('');
                   setLoading(true);
                   const result = await authClient.requestLink(email).catch(() => 'error' as const);
@@ -183,11 +187,8 @@ export default function PasswordlessAuthForm({
                   else if (result !== 'ok') setError(t('genericError'));
                   setLoading(false);
                 }}
-                className="text-brand-green hover:underline"
-              >
-                {t('resendCode')}
-              </button>
-            </div>
+              />
+            </AstryxScope>
           </form>
         )}
 

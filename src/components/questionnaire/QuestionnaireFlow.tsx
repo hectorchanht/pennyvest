@@ -8,7 +8,8 @@ import { track } from '@/lib/analytics';
 import { sections, calculateResult } from '@/lib/questionnaire/questions';
 import type { QuestionnaireResult } from '@/lib/questionnaire/types';
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 import QuestionCard from './QuestionCard';
 import ReviewCard from './ReviewCard';
 
@@ -92,6 +93,10 @@ export default function QuestionnaireFlow() {
   const hasAnswer = currentQuestion ? answers[currentQuestion.id] !== undefined : false;
 
   function handleNext() {
+    // Outcome guard for the Astryx Button's aria-only isDisabled: an
+    // unanswered question can never advance (the native `disabled`
+    // attribute enforced this before).
+    if (!hasAnswer) return;
     if (step < totalQuestions - 1) {
       setStep(step + 1);
     } else {
@@ -191,35 +196,32 @@ export default function QuestionnaireFlow() {
             onSelect={handleSelect}
           />
 
-          <div className="mt-8 flex justify-between gap-4">
-            <Button
-              variant="outline"
-              size="icon"
+          <AstryxScope className="mt-8 flex justify-between gap-4">
+            <IconButton
+              variant="secondary"
+              label={t('back')}
+              icon={<ChevronLeft className="size-5" />}
               onClick={handleBack}
-              disabled={step === 0}
-              aria-label={t('back')}
-              title={t('back')}
-            >
-              <ChevronLeft className="size-5" />
-            </Button>
-            <Button
-              className="bg-brand-green text-black hover:bg-brand-green/90"
-              onClick={handleNext}
-              disabled={!hasAnswer}
-            >
-              {step === totalQuestions - 1 ? (
-                <>
-                  <Sparkles className="size-4" />
-                  {t('seeResults')}
-                </>
-              ) : (
-                <>
-                  {t('next')}
-                  <ChevronRight className="size-4" />
-                </>
-              )}
-            </Button>
-          </div>
+              isDisabled={step === 0}
+            />
+            {step === totalQuestions - 1 ? (
+              <Button
+                variant="primary"
+                label={t('seeResults')}
+                icon={<Sparkles className="size-4" />}
+                onClick={handleNext}
+                isDisabled={!hasAnswer}
+              />
+            ) : (
+              <Button
+                variant="primary"
+                label={t('next')}
+                icon={<ChevronRight className="size-4" />}
+                onClick={handleNext}
+                isDisabled={!hasAnswer}
+              />
+            )}
+          </AstryxScope>
         </>
       ) : null}
     </div>

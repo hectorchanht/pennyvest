@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Astryx — MUST stay after the Tailwind sheet (cascade-layer order is the
+   pilot's make-or-break rule) and astryx-scope.css must stay last. */
+@import "@astryxdesign/core/astryx.css";
+@import "@dawn-studio/astryx-theme/theme.css";
+@import "./astryx-scope.css";
 
 @custom-variant dark (&:is(.dark *));
 

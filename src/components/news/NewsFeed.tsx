@@ -5,6 +5,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { RotateCcw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 import type { NewsArticle, NewsResponse, NewsImpact, NewsImpactResponse } from '@/types/news';
 
 interface NewsFeedProps {
@@ -111,13 +113,15 @@ export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
         <Card className="border-destructive">
           <CardContent className="py-4">
             <p className="text-sm text-text-secondary mb-3">{labels.error}</p>
-            <button
-              onClick={fetchNews}
-              className="inline-flex items-center gap-1.5 text-sm text-primary underline hover:no-underline"
-            >
-              <RotateCcw className="size-3.5" />
-              {labels.retry}
-            </button>
+            <AstryxScope>
+              <Button
+                variant="ghost"
+                size="sm"
+                label={labels.retry}
+                icon={<RotateCcw className="size-3.5" />}
+                onClick={fetchNews}
+              />
+            </AstryxScope>
           </CardContent>
         </Card>
       )}

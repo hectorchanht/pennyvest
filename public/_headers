@@ -1,0 +1,5 @@
+# Fleet optimization wave, step 3: hashed Next assets are content-addressed
+# and can never change — serve them immutable for a year (the step-0 audit
+# found them at max-age=0, must-revalidate on this Worker).
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

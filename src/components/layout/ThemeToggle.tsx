@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Sun, Moon } from 'lucide-react';
+import { IconButton } from '@astryxdesign/core';
+import AstryxScope from '@/components/astryx/AstryxScope';
 
 export default function ThemeToggle() {
   const t = useTranslations('theme');
@@ -24,13 +26,16 @@ export default function ThemeToggle() {
     document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', next ? 'dark' : 'light');
   }
 
+  const label = dark ? t('switchToLight') : t('switchToDark');
   return (
-    <button
-      onClick={toggle}
-      className="flex items-center justify-center rounded-md p-1.5 text-text-secondary hover:text-text-primary hover:bg-surface transition-colors"
-      aria-label={dark ? t('switchToLight') : t('switchToDark')}
-    >
-      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-    </button>
+    <AstryxScope>
+      <IconButton
+        variant="ghost"
+        label={label}
+        tooltip={label}
+        icon={dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        onClick={toggle}
+      />
+    </AstryxScope>
   );
 }
