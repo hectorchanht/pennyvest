@@ -1,0 +1,19 @@
+name: lockfile
+# Seam check (surface-paths web-vercel, 2026-12-14): Vercel installs with
+# `pnpm install --frozen-lockfile` (CI default). A dependency added to
+# package.json without regenerating pnpm-lock.yaml kept every Vercel build red
+# from 2026-11-28 to 2026-12-14 (f8a4d9c..58ab37c). This fails the push instead.
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json packageManager
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
