@@ -150,7 +150,9 @@
     "lastUpdated": "Last updated: {time}",
     "staleWarning": "Data may be outdated",
     "price": "Price",
-    "change24h": "24h Change"
+    "change24h": "24h Change",
+    "cryptoPricesVia": "Crypto prices via {source}",
+    "cryptoPricesStale": "Crypto prices: last good copy from {source}"
   },
   "riskLevel": {
     "low": "Low Risk",
@@ -673,5 +675,10 @@
         "cashNote": "1% cash reserve maintained at minimum. High conviction in current cycle; cash drag minimized."
       }
     }
+  },
+  "defi": {
+    "title": "DeFi activity on these chains",
+    "subtitle": "Total value locked in DeFi apps on each chain",
+    "source": "Data: DefiLlama"
   }
 }

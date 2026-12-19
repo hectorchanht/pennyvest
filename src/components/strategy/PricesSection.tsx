@@ -29,9 +29,20 @@ interface PricesSectionProps {
     retry: string;
     lastUpdated: string;
     staleWarning: string;
+    /** "Crypto prices via {source}" — shown when the fund holds crypto. */
+    cryptoVia?: string;
+    /** "Crypto prices: last good copy from {source}" — shown when serving last-good. */
+    cryptoStale?: string;
   };
   staleTtlMs: number;
 }
+
+// Display names for the top-picks crypto sources (provider attribution).
+const SOURCE_NAME: Record<string, string> = {
+  coingecko: 'CoinGecko',
+  coincap: 'CoinCap',
+  defillama: 'DefiLlama',
+};
 
 function getRelativeTime(cachedAt: number): string {
   const diffMs = Date.now() - cachedAt;
@@ -108,10 +119,18 @@ export default function PricesSection({ slug, allocations, labels, staleTtlMs }:
         prices={data.prices}
         priceLabels={{ price: labels.price, change24h: labels.change24h }}
       />
-      <div className="flex items-center gap-3 mt-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
         {relativeTime && (
           <p className="text-xs text-text-muted">
             {labels.lastUpdated.replace('{time}', relativeTime)}
+          </p>
+        )}
+        {data.crypto?.source && labels.cryptoVia && (
+          <p className="text-xs text-text-muted" data-crypto-source={data.crypto.source} data-crypto-status={data.crypto.status}>
+            {(data.crypto.status === 'stale' && labels.cryptoStale ? labels.cryptoStale : labels.cryptoVia).replace(
+              '{source}',
+              SOURCE_NAME[data.crypto.source] ?? data.crypto.source
+            )}
           </p>
         )}
         {isStale && (

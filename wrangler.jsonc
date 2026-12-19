@@ -17,6 +17,7 @@
   }
   // Secrets (set once via `wrangler secret put`, NOT in this file):
   //   DATABASE_URL, NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET,
-  //   OPENROUTER_API_KEY, FINNHUB_API_KEY, COINGECKO_API_KEY
+  //   OPENROUTER_API_KEY, FINNHUB_API_KEY, COINGECKO_API_KEY,
+  //   COINCAP_API_KEY (optional; crypto top-picks fallback)
   // No D1/KV/R2 bindings — data lives in Neon Postgres.
 }

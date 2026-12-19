@@ -8,6 +8,7 @@ import EquitySection from '@/components/charts/EquitySection';
 import NewsFeed from '@/components/news/NewsFeed';
 import { AllocationDonutClient } from '@/components/charts/ClientCharts';
 import LiveInsights from '@/components/strategy/LiveInsights';
+import DefiTvlStrip from '@/components/strategy/DefiTvlStrip';
 
 type Props = {
   params: Promise<{ locale: string; slug: string }>;
@@ -86,7 +87,11 @@ export default async function FundPage({ params }: Props) {
     retry: t('charts.retry'),
     lastUpdated: t('common.lastUpdated', { time: '{time}' }),
     staleWarning: t('common.staleWarning'),
+    cryptoVia: t('common.cryptoPricesVia', { source: '{source}' }),
+    cryptoStale: t('common.cryptoPricesStale', { source: '{source}' }),
   };
+
+  const cryptoIds = strategy.allocations.filter((a) => a.assetClass === 'crypto').map((a) => a.ticker);
 
   const equitySectionLabels = {
     equityTitle: t('charts.equityTitle'),
@@ -151,6 +156,15 @@ export default async function FundPage({ params }: Props) {
           staleTtlMs={600000}
         />
       </section>
+
+      {/* DeFi TVL of the chains behind the crypto holdings (DefiLlama) */}
+      {cryptoIds.length > 0 && (
+        <DefiTvlStrip
+          ids={cryptoIds}
+          locale={locale}
+          labels={{ title: t('defi.title'), subtitle: t('defi.subtitle'), source: t('defi.source') }}
+        />
+      )}
 
       {/* Equity Curve */}
       <section className="mb-8">

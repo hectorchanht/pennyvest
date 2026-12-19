@@ -150,7 +150,9 @@
     "lastUpdated": "最後更新：{time}",
     "staleWarning": "數據可能已過時",
     "price": "價格",
-    "change24h": "24小時變化"
+    "change24h": "24小時變化",
+    "cryptoPricesVia": "加密貨幣報價來源：{source}",
+    "cryptoPricesStale": "加密貨幣報價：{source} 最近一次有效數據"
   },
   "riskLevel": {
     "low": "低風險",
@@ -665,5 +667,10 @@
         "cashNote": "最低保留 1% 現金儲備。對本輪周期高度確信；現金拖累降至最低。"
       }
     }
+  },
+  "defi": {
+    "title": "各鏈上 DeFi 活動",
+    "subtitle": "各條鏈上 DeFi 應用鎖倉總值（TVL）",
+    "source": "數據：DefiLlama"
   }
 }
