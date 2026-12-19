@@ -25,6 +25,9 @@ export async function GET(
     return Response.json({
       prices,
       cachedAt: Math.min(stockResult.cachedAt, cryptoResult.cachedAt),
+      ...(cryptoResult.status
+        ? { crypto: { source: cryptoResult.source, status: cryptoResult.status } }
+        : {}),
     });
   } catch (error) {
     console.error('[api/prices]', error);

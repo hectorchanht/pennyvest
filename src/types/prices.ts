@@ -13,6 +13,8 @@ export interface EquityPoint {
 export interface PriceResponse {
   prices: Record<string, PriceData>; // keyed by ticker
   cachedAt: number; // Unix timestamp ms
+  /** Present when the strategy holds crypto: which top-picks source answered. */
+  crypto?: { source: string | null; status: 'fresh' | 'stale' | 'fallback' };
 }
 
 export interface EquityResponse {

@@ -2,6 +2,9 @@ import 'server-only';
 import { withCache, TTL } from './cache';
 import type { PriceData, EquityPoint } from '@/types/prices';
 import type { Strategy } from '@/lib/strategies/types';
+import type { PickStatus } from '@/lib/toppicks/core';
+import { cryptoQuotes } from '@/lib/toppicks/crypto';
+import { cryptoEnv, pickStore } from '@/lib/toppicks/server';
 
 const COINGECKO_BASE = 'https://api.coingecko.com/api/v3';
 
@@ -13,61 +16,29 @@ function getCoinGeckoHeaders(): HeadersInit {
   return {};
 }
 
+/**
+ * Live prices for a strategy's crypto holdings through the shared top-picks
+ * chain (CoinGecko → CoinCap when keyed → DefiLlama → last-good copy).
+ * Never throws: an all-sources outage yields empty data with status
+ * "fallback", so the stock half of /api/prices still answers.
+ */
 export async function getCryptoPrices(
   strategy: Strategy
-): Promise<{ data: Record<string, PriceData>; cachedAt: number }> {
-  const cryptoAllocations = strategy.allocations.filter(
-    (a) => a.assetClass === 'crypto'
-  );
+): Promise<{ data: Record<string, PriceData>; cachedAt: number; source: string | null; status: PickStatus | null }> {
+  const ids = strategy.allocations.filter((a) => a.assetClass === 'crypto').map((a) => a.ticker);
+  if (ids.length === 0) return { data: {}, cachedAt: Date.now(), source: null, status: null };
 
-  if (cryptoAllocations.length === 0) {
-    return { data: {}, cachedAt: Date.now() };
+  const pick = await cryptoQuotes(ids, { store: pickStore, env: cryptoEnv() });
+  const data: Record<string, PriceData> = {};
+  for (const q of pick.items) {
+    data[q.id] = { ticker: q.id, price: q.price, change24h: q.change24h, currency: 'USD' };
   }
-
-  const ids = cryptoAllocations.map((a) => a.ticker);
-
-  return withCache<Record<string, PriceData>>(
-    `prices:coingecko:${strategy.slug}`,
-    TTL.prices,
-    async () => {
-      const params = new URLSearchParams({
-        vs_currency: 'usd',
-        ids: ids.join(','),
-        price_change_percentage: '24h',
-      });
-
-      const response = await fetch(
-        `${COINGECKO_BASE}/coins/markets?${params.toString()}`,
-        {
-          cache: 'no-store',
-          headers: getCoinGeckoHeaders(),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(
-          `[coingecko] getCryptoPrices failed: ${response.status} ${response.statusText}`
-        );
-      }
-
-      const coins = (await response.json()) as Array<{
-        id: string;
-        current_price: number;
-        price_change_percentage_24h: number | null;
-      }>;
-
-      const result: Record<string, PriceData> = {};
-      for (const coin of coins) {
-        result[coin.id] = {
-          ticker: coin.id,
-          price: coin.current_price,
-          change24h: coin.price_change_percentage_24h ?? null,
-          currency: 'USD',
-        };
-      }
-      return result;
-    }
-  );
+  return {
+    data,
+    cachedAt: pick.fetchedAt ? Date.parse(pick.fetchedAt) : Date.now(),
+    source: pick.items.length ? pick.source : null,
+    status: pick.status,
+  };
 }
 
 export async function getCryptoHistorical(
