@@ -1,10 +1,11 @@
 // Top-picks API core: the one shape every third-party "top picks" source
 // (CoinGecko, CoinCap, DefiLlama, …) is served through, so each source degrades
 // the same way. Same contract as realufo `worker/lib/toppicks/core.ts`
-// (PickResult / Fetched / topPick ladder); only the store differs, because this
-// app runs on Node (Vercel) and on Workers (OpenNext) and keeps its cache in
-// the shared Neon `data_cache` table instead of the Workers Cache API.
-// Nothing here knows about PennyVest: callers pass the key, TTLs and loader.
+// (PickResult / Fetched / topPick ladder). This file and ./crypto.ts are kept
+// byte-identical in pennyvest (src/lib/toppicks/) and holdr
+// (src/server/toppicks/); only each app's store wiring differs (PennyVest:
+// memory → Neon data_cache; Holdr: memory → Workers Cache API).
+// Nothing here knows about either app: callers pass the key, TTLs and loader.
 //
 // Degradation ladder (never a blank screen, never a slow page):
 //   1. fresh cache hit            → the cached verdict (fresh / stale / fallback)
@@ -76,8 +77,8 @@ export function tieredStore(local: PickStore, shared: PickStore | null): PickSto
     },
     async put<V>(key: string, value: V, ttlSec: number) {
       await Promise.all([
-        local.put(key, value, ttlSec).catch(() => {}),
-        shared ? shared.put(key, value, ttlSec).catch(() => {}) : Promise.resolve(),
+        local.put(key, value, ttlSec).catch(() => undefined),
+        shared ? shared.put(key, value, ttlSec).catch(() => undefined) : Promise.resolve(),
       ]);
     },
   };
@@ -188,7 +189,7 @@ export async function topPick<T>(opts: {
     await Promise.all([
       store.put(freshKey, result, opts.ttl),
       store.put(lastKey, result, opts.staleTtl),
-    ]).catch(() => {});
+    ]).catch(() => undefined);
     return result;
   }
   const reason: FailReason = got.ok ? 'empty' : got.reason;
@@ -196,6 +197,6 @@ export async function topPick<T>(opts: {
   const result: PickResult<T> = last
     ? { ...last, status: 'stale', reason }
     : { source: opts.source, status: 'fallback', items: [], reason, fetchedAt: null };
-  await store.put(freshKey, result, FAIL_TTL).catch(() => {});
+  await store.put(freshKey, result, FAIL_TTL).catch(() => undefined);
   return result;
 }
