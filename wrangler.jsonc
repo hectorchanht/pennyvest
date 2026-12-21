@@ -12,6 +12,12 @@
   },
   // Plain-text vars MUST live here: `wrangler deploy` wipes dashboard
   // variables that aren't declared in this file (secrets survive).
+  // Custom domains (Vercel exit, 2026-12-21): pennyvest.dawnstudio.app moved off the
+  // Vercel project onto this Worker; pennyvest.space was attached in the dashboard.
+  "routes": [
+    { "pattern": "pennyvest.space", "custom_domain": true },
+    { "pattern": "pennyvest.dawnstudio.app", "custom_domain": true }
+  ],
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://pennyvest.space"
   }
