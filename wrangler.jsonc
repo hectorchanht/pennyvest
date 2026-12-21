@@ -12,11 +12,11 @@
   },
   // Plain-text vars MUST live here: `wrangler deploy` wipes dashboard
   // variables that aren't declared in this file (secrets survive).
-  // Custom domains (Vercel exit, 2026-12-21): pennyvest.dawnstudio.app moved off the
-  // Vercel project onto this Worker; pennyvest.space was attached in the dashboard.
+  // Custom domains (Vercel exit, 2026-12-21).
   "routes": [
-    { "pattern": "pennyvest.space", "custom_domain": true },
-    { "pattern": "pennyvest.dawnstudio.app", "custom_domain": true }
+    { "pattern": "pennyvest.space", "custom_domain": true }
+    // pennyvest.dawnstudio.app joins here once its Vercel CNAME is gone: this repo's CF token has no
+    // dawnstudio.app zone access (403), so run dawn-studio cf-dns.yml free-vercel with a DNS-capable token first.
   ],
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://pennyvest.space"
