@@ -1,0 +1,57 @@
+/* Looks of the shared button that Tailwind utilities cannot say (animated gradient). Sits beside button.tsx: the two are the one button source. */
+/* Glowing profile button animation */
+@keyframes glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 8px 2px oklch(0.72 0.17 155 / 0.3),
+                0 0 20px 4px oklch(0.72 0.17 155 / 0.15);
+  }
+  50% {
+    box-shadow: 0 0 12px 4px oklch(0.72 0.17 155 / 0.5),
+                0 0 30px 8px oklch(0.72 0.17 155 / 0.25);
+  }
+}
+
+@keyframes glow-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.btn-glow {
+  position: relative;
+  animation: glow-pulse 2.5s ease-in-out infinite;
+  background: linear-gradient(
+    135deg,
+    oklch(0.72 0.17 155 / 0.15) 0%,
+    oklch(0.70 0.14 190 / 0.15) 50%,
+    oklch(0.72 0.17 155 / 0.15) 100%
+  );
+  background-size: 200% 200%;
+  animation: glow-pulse 2.5s ease-in-out infinite, glow-flow 4s ease infinite;
+  border: 1px solid oklch(0.72 0.17 155 / 0.4);
+  transition: all 0.3s ease;
+}
+
+.btn-glow:hover {
+  box-shadow: 0 0 16px 6px oklch(0.72 0.17 155 / 0.6),
+              0 0 40px 12px oklch(0.72 0.17 155 / 0.3);
+  border-color: oklch(0.72 0.17 155 / 0.7);
+}
+
+.btn-glow[data-active="true"] {
+  background: linear-gradient(
+    135deg,
+    oklch(0.72 0.17 155 / 0.3) 0%,
+    oklch(0.70 0.14 190 / 0.3) 50%,
+    oklch(0.72 0.17 155 / 0.3) 100%
+  );
+  background-size: 200% 200%;
+  animation: glow-pulse 2s ease-in-out infinite, glow-flow 3s ease infinite;
+  border-color: oklch(0.72 0.17 155 / 0.8);
+}

@@ -67,7 +67,7 @@ export default function ProfileSelector({
               track('risk_profile_selected', { profile: profile.slug });
             }}
             data-active={selectedProfile === profile.slug}
-            className="profile-btn-glow min-w-0 max-w-full px-6 py-2.5 rounded-full text-sm font-medium text-text-primary transition-all duration-300 cursor-pointer"
+            className="btn-glow min-w-0 max-w-full px-6 py-2.5 rounded-full text-sm font-medium text-text-primary transition-all duration-300 cursor-pointer"
           >
             {profile.name}
           </button>

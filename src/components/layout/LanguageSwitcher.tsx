@@ -24,6 +24,8 @@ export default function LanguageSwitcher() {
           isIconOnly: true,
           variant: 'ghost',
           icon: <Globe className="size-4" />,
+          // A long press or right-click opens the very menu a tap on this button opens (conv-677).
+          ...{ 'data-visible-twin': 'button[aria-haspopup="menu"]' },
         }}
         items={[
           {
