@@ -41,10 +41,10 @@ export default function FundHeader({ fundName, date, stats, labels }: FundHeader
         </div>
       </div>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Stats row: on a phone a cell is as wide as its content and moves to its own row when it does not fit */}
+      <div className="flex flex-wrap gap-4 sm:grid sm:grid-cols-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="flex min-w-0 flex-col gap-0.5">
+          <div key={stat.label} className="flex min-w-0 max-w-full grow flex-col gap-0.5">
             <span className="text-xs text-text-secondary uppercase tracking-wide">
               {stat.label}
             </span>
