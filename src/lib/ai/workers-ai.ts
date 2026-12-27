@@ -12,10 +12,10 @@ import type { AiArgs } from './openrouter';
  */
 export const WORKERS_AI_DAILY_CALLS = 40;
 /**
- * What everything except the default insights may use of it. The 16 calls above
- * it cover the default insights once a day: 7 funds, 2 languages.
+ * What everything except the default insights may use of it. The 10 calls above
+ * it cover the default insights once a day (4 funds, 2 languages) and 2 retries.
  */
-export const WORKERS_AI_SHARED_CALLS = 24;
+export const WORKERS_AI_SHARED_CALLS = 30;
 /** Includes the model's reasoning tokens, so callers' smaller limits do not apply. */
 const MAX_TOKENS = 3000;
 

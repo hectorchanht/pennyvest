@@ -35,7 +35,8 @@ export async function analyzeNewsItem(
   pick?: AiPick
 ): Promise<{ data: NewsAnalysis | null; cachedAt: number }> {
   return withCache<NewsAnalysis | null>(
-    `ai:${article.uuid}:${locale}${pickCacheSuffix(pick)}`,
+    // v2: v1 entries can hold a failure (null) for the full TTL.
+    `ai:v2:${article.uuid}:${locale}${pickCacheSuffix(pick)}`,
     (data) => (data ? TTL.aiAnalysis : TTL.aiFailure),
     async () => {
       if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) {
