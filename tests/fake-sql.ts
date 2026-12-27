@@ -1,7 +1,7 @@
 // In-memory SqlExecutor fake for the Dawn-auth Neon store tests.
 //
 // Implements just the query shapes src/lib/auth/store.ts issues, over
-// Maps, plus two legacy fixtures:
+// Maps (soft delete is tested on a real Postgres: soft-delete.test.ts), plus two legacy fixtures:
 //   - neon_auth."user" (candidate #1) is ABSENT (throws, like a deployment
 //     where that exact table name doesn't exist) — proving the adoption
 //     lookup falls through to the next candidate instead of failing.
@@ -38,6 +38,7 @@ export function createFakeDb(): FakeDb {
     const p = params as unknown[];
 
     if (text.startsWith('CREATE TABLE') || text.startsWith('CREATE INDEX')) return [];
+    if (text.startsWith('ALTER TABLE pv_auth_users ADD COLUMN IF NOT EXISTS')) return [];
 
     // -- legacy adoption candidates --------------------------------------
     if (text.startsWith('SELECT id FROM neon_auth."user"')) {
@@ -56,6 +57,11 @@ export function createFakeDb(): FakeDb {
       const r = users.get(String(p[0]));
       return r ? [{ id: r['id'], email: r['email'] }] : [];
     }
+    if (text.startsWith('SELECT id FROM pv_auth_users WHERE id')) {
+      return [...users.values()].filter((r) => r['id'] === p[0]).map((r) => ({ id: r['id'] }));
+    }
+    // Frees a soft-deleted user's address; no user here is ever deleted.
+    if (text.startsWith("UPDATE pv_auth_users SET email = 'deleted:'")) return [];
     if (text.startsWith('INSERT INTO pv_auth_users')) {
       const [id, email] = p as [string, string];
       if (users.has(email)) return []; // ON CONFLICT (email) DO NOTHING

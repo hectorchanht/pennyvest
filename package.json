@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.17",
+    "@electric-sql/pglite": "^0.6.4",
     "@opennextjs/cloudflare": "~1.18.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",

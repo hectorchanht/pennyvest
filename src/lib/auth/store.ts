@@ -17,6 +17,12 @@
 // The lookup is defensive: each candidate table is tried in its own
 // try/catch — a missing table just falls through to a fresh UUID, which is
 // exactly the pre-migration behaviour, never a sign-in failure.
+//
+// SOFT DELETE: a user with deleted_at set is invisible to sign-in and session
+// reads. Signing in again with that address opens a new, empty account: the old
+// row keeps its id (so its data stays recoverable) and its email is renamed to
+// 'deleted:<id>:<email>', as @dawn-studio/auth's D1 store does. A legacy id is
+// therefore adopted once only; the deleted row still owns it.
 
 import type { AccountUser, AuthStore, MagicTokenRow } from '@dawn-studio/auth';
 import { sql } from '@/lib/db';
@@ -34,8 +40,11 @@ export const neonExecutor: SqlExecutor = async (text, params) =>
 const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS pv_auth_users (
      id TEXT PRIMARY KEY,
-     email TEXT NOT NULL UNIQUE
+     email TEXT NOT NULL UNIQUE,
+     deleted_at BIGINT
    )`,
+  // Databases from before soft delete (R3, conv-575). Epoch ms; NULL = live.
+  `ALTER TABLE pv_auth_users ADD COLUMN IF NOT EXISTS deleted_at BIGINT`,
   `CREATE TABLE IF NOT EXISTS pv_auth_magic_tokens (
      token_hash TEXT PRIMARY KEY,
      email TEXT NOT NULL,
@@ -110,17 +119,31 @@ export function createNeonStore(exec: SqlExecutor = neonExecutor): AuthStore {
   return {
     async findUserByEmail(email) {
       await ready();
-      const rows = await exec('SELECT id, email FROM pv_auth_users WHERE email = $1', [email]);
+      const rows = await exec(
+        'SELECT id, email FROM pv_auth_users WHERE email = $1 AND deleted_at IS NULL',
+        [email],
+      );
       const r = rows[0];
       return r ? ({ id: String(r['id']), email: String(r['email']) } satisfies AccountUser) : null;
     },
 
     async createUser(email) {
       await ready();
+      // email is UNIQUE, so a soft-deleted row still holds the address: free it.
+      await exec(
+        `UPDATE pv_auth_users SET email = 'deleted:' || id || ':' || email
+         WHERE email = $1 AND deleted_at IS NOT NULL`,
+        [email],
+      );
       // Adopt the legacy Neon Auth id for this email when one exists, so
       // existing app data (keyed by that id) follows the user into the
-      // passwordless world. Otherwise mint a fresh UUID (the lib default).
-      const id = (await findLegacyUserId(email)) ?? crypto.randomUUID();
+      // passwordless world. Otherwise, or when a row (a deleted account)
+      // already owns that id, mint a fresh UUID (the lib default).
+      const legacyId = await findLegacyUserId(email);
+      const taken =
+        legacyId !== null &&
+        (await exec('SELECT id FROM pv_auth_users WHERE id = $1', [legacyId])).length > 0;
+      const id = legacyId !== null && !taken ? legacyId : crypto.randomUUID();
       const rows = await exec(
         `INSERT INTO pv_auth_users (id, email) VALUES ($1, $2)
          ON CONFLICT (email) DO NOTHING
@@ -129,7 +152,10 @@ export function createNeonStore(exec: SqlExecutor = neonExecutor): AuthStore {
       );
       if (rows[0]) return { id: String(rows[0]['id']), email: String(rows[0]['email']) };
       // Lost a create race — the row exists now; read it back.
-      const existing = await exec('SELECT id, email FROM pv_auth_users WHERE email = $1', [email]);
+      const existing = await exec(
+        'SELECT id, email FROM pv_auth_users WHERE email = $1 AND deleted_at IS NULL',
+        [email],
+      );
       const r = existing[0];
       if (!r) throw new Error('pv_auth_users insert/readback failed');
       return { id: String(r['id']), email: String(r['email']) };
@@ -200,7 +226,7 @@ export function createNeonStore(exec: SqlExecutor = neonExecutor): AuthStore {
       const rows = await exec(
         `SELECT s.user_id AS id, u.email FROM pv_auth_sessions s
          JOIN pv_auth_users u ON u.id = s.user_id
-         WHERE s.token_hash = $1 AND s.expires_at > $2`,
+         WHERE s.token_hash = $1 AND s.expires_at > $2 AND u.deleted_at IS NULL`,
         [tokenHash, now],
       );
       const r = rows[0];

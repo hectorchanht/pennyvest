@@ -1,0 +1,83 @@
+// Soft delete (R3, conv-575) on a real Postgres (PGlite): the store's own SQL runs,
+// from an empty database and from the pv_auth_users table as it was before deleted_at.
+import { PGlite } from '@electric-sql/pglite';
+import { defineAuth, getSessionUser, issueSessionForEmail } from '@dawn-studio/auth';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createNeonStore } from '@/lib/auth/store';
+
+const OLD_USERS = 'CREATE TABLE pv_auth_users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE)';
+const LEGACY = `CREATE SCHEMA neon_auth;
+  CREATE TABLE neon_auth.users (id TEXT PRIMARY KEY, email TEXT);
+  INSERT INTO neon_auth.users VALUES ('legacy-1', 'a@t.test')`;
+const DAY = 86_400_000;
+const cfg = defineAuth({ appName: 'T', domain: 't.test', from: 'T <a@t.test>' });
+
+// One instance for the file (starting Postgres takes seconds); open() empties it.
+let pg: PGlite;
+beforeAll(async () => {
+  pg = await PGlite.create();
+}, 60_000);
+afterAll(() => pg?.close());
+
+async function open(...setup: string[]) {
+  await pg.exec('DROP SCHEMA IF EXISTS neon_auth CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+  for (const s of setup) await pg.exec(s);
+  return createNeonStore(
+    async (text, params) => (await pg.query<Record<string, unknown>>(text, params)).rows,
+  );
+}
+const softDelete = (id: string) =>
+  pg.query('UPDATE pv_auth_users SET deleted_at = $1 WHERE id = $2', [Date.now(), id]);
+const bearer = (token: string) =>
+  new Request('https://t.test/', { headers: { authorization: `Bearer ${token}` } });
+
+describe.each([
+  ['new database', []],
+  ['database from before deleted_at', [OLD_USERS]],
+])('soft delete: %s', (_name, setup) => {
+  it('a deleted user loses the session and is not found by email', async () => {
+    const store = await open(...setup);
+    const { user, token } = await issueSessionForEmail(store, 'a@t.test', DAY);
+    expect(await getSessionUser(store, cfg, bearer(token))).toMatchObject({ id: user.id });
+    await softDelete(user.id);
+    expect(await getSessionUser(store, cfg, bearer(token))).toBeNull();
+    expect(await store.findUserByEmail('a@t.test')).toBeNull();
+  });
+
+  it('signing in again opens a new account; the old row stays recoverable', async () => {
+    const store = await open(...setup);
+    const old = await issueSessionForEmail(store, 'a@t.test', DAY);
+    await softDelete(old.user.id);
+    const fresh = await issueSessionForEmail(store, 'a@t.test', DAY);
+    expect(fresh.user.id).not.toBe(old.user.id);
+    expect(await getSessionUser(store, cfg, bearer(fresh.token))).toMatchObject({ id: fresh.user.id });
+    expect(await getSessionUser(store, cfg, bearer(old.token))).toBeNull();
+    const { rows } = await pg.query<{ email: string; deleted_at: unknown }>(
+      'SELECT email, deleted_at FROM pv_auth_users WHERE id = $1',
+      [old.user.id],
+    );
+    expect(rows[0]!.email).toBe(`deleted:${old.user.id}:a@t.test`);
+    expect(Number(rows[0]!.deleted_at)).toBeGreaterThan(0);
+  });
+});
+
+describe('soft delete: accounts from before the migration', () => {
+  it('existing users and sessions survive the new column', async () => {
+    const store = await open(OLD_USERS, `INSERT INTO pv_auth_users VALUES ('u1', 'a@t.test')`);
+    const { user, token } = await issueSessionForEmail(store, 'a@t.test', DAY);
+    expect(user.id).toBe('u1');
+    expect(await getSessionUser(store, cfg, bearer(token))).toMatchObject({ id: 'u1' });
+  });
+
+  it('a legacy Neon Auth id is adopted once, never again after a delete', async () => {
+    const store = await open(LEGACY);
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const { user } = await issueSessionForEmail(store, 'a@t.test', DAY);
+      ids.push(user.id);
+      await softDelete(user.id);
+    }
+    expect(ids[0]).toBe('legacy-1');
+    expect(new Set(ids).size).toBe(3);
+  });
+});

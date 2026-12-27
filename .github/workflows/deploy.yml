@@ -60,3 +60,9 @@ jobs:
             done
             echo "::error::$h not served by the Worker"; echo "$hdr"; exit 1
           done
+      # The store migrates its own tables on the first auth request; make that request
+      # now and check the live database, so no visitor meets a failed migration first.
+      - name: Live check auth schema
+        run: node scripts/check-auth-schema.mjs https://pennyvest.space
+        env:
+          DATABASE_URL: ${{ secrets.PENNYVEST_DATABASE_URL }}
