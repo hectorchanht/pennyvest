@@ -11,14 +11,7 @@ vi.mock('server-only', () => ({}));
 const h = vi.hoisted(() => ({ db: null as unknown, aiRun: null as unknown }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: async () => ({ env: { AI: { run: h.aiRun } } }) }));
 vi.mock('@/lib/db', () => ({ get sql() { return (h.db as FakeAppDb).sql; } }));
-vi.mock('yahoo-finance2', () => ({
-  default: class {
-    async chart() { throw new Error('offline'); }
-    async quote(tickers: string[]) {
-      return tickers.map((symbol) => ({ symbol, regularMarketPrice: 100, regularMarketChangePercent: 1 }));
-    }
-  },
-}));
+vi.mock('yahoo-finance2', () => import('./fake-yahoo'));
 
 const SITE_KEY = 'site-key-000';
 const USER_KEY = 'sk-or-v1-user-secret-123';

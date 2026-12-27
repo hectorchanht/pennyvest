@@ -17,14 +17,7 @@ const h = vi.hoisted(() => ({ db: null as unknown, generate: vi.fn(), workersAi:
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: async () => ({ env: { AI: { run: h.workersAi } } }) }));
 vi.mock('@/lib/db', () => ({ get sql() { return (h.db as FakeAppDb).sql; } }));
 vi.mock('ai', async (orig) => ({ ...(await orig<typeof import('ai')>()), generateText: h.generate }));
-vi.mock('yahoo-finance2', () => ({
-  default: class {
-    async chart() { throw new Error('offline'); }
-    async quote(tickers: string[]) {
-      return tickers.map((symbol) => ({ symbol, regularMarketPrice: 100, regularMarketChangePercent: 1 }));
-    }
-  },
-}));
+vi.mock('yahoo-finance2', () => import('./fake-yahoo'));
 
 const T0 = Date.parse('2026-03-03T15:00:00Z');
 const item = (id: number, hoursAgo: number) => ({
