@@ -2,8 +2,14 @@
 // from an empty database and from the pv_auth_users table as it was before deleted_at.
 import { PGlite } from '@electric-sql/pglite';
 import { defineAuth, getSessionUser, issueSessionForEmail } from '@dawn-studio/auth';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { GET as health } from '@/app/api/health/route';
 import { createNeonStore } from '@/lib/auth/store';
+
+const live = vi.hoisted(() => ({ query: null as unknown }));
+vi.mock('@/lib/db', () => ({
+  sql: { query: (t: string, p: unknown[]) => (live.query as (t: string, p: unknown[]) => unknown)(t, p) },
+}));
 
 const OLD_USERS = 'CREATE TABLE pv_auth_users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE)';
 const LEGACY = `CREATE SCHEMA neon_auth;
@@ -79,5 +85,25 @@ describe('soft delete: accounts from before the migration', () => {
     }
     expect(ids[0]).toBe('legacy-1');
     expect(new Set(ids).size).toBe(3);
+  });
+});
+
+describe('/api/health, the deploy gate', () => {
+  // In this order: the app-wide store runs its schema once per process, on first use.
+  it('migrates an old database and reports the column; 503 when it is missing or unreachable', async () => {
+    await open(OLD_USERS);
+    live.query = async (t: string, p: unknown[]) => (await pg.query(t, p)).rows;
+    const up = await health();
+    expect(up.status).toBe(200);
+    expect(await up.text()).toBe('{"ok":true,"pv_auth_users":{"deleted_at":"bigint"}}');
+
+    await pg.exec('ALTER TABLE pv_auth_users DROP COLUMN deleted_at');
+    expect((await health()).status).toBe(503);
+    live.query = async () => {
+      throw new Error('connection refused');
+    };
+    const down = await health();
+    expect(down.status).toBe(503);
+    expect(await down.json()).toEqual({ ok: false, pv_auth_users: { deleted_at: null } });
   });
 });
