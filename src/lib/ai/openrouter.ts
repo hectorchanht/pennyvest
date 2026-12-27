@@ -33,7 +33,8 @@ function upstreamStatus(e: unknown): number | undefined {
   return err?.statusCode ?? err?.lastError?.statusCode;
 }
 
-function pickErrorCode(status: number | undefined): AiPickErrorCode {
+function pickErrorCode(status: number | undefined, ownKey: boolean): AiPickErrorCode {
+  if (!ownKey && (status === 401 || status === 402 || status === 403)) return 'site';
   if (status === 401 || status === 403) return 'key';
   if (status === 402) return 'credit';
   if (status === 400 || status === 404) return 'model';
@@ -57,7 +58,7 @@ export async function generateAiText(args: AiArgs, pick?: AiPick) {
     } catch (e) {
       const status = upstreamStatus(e);
       console.warn(`[openrouter] picked model ${pick.model} failed: status ${status ?? 'none'}, ${(e as Error)?.name}`);
-      throw new AiPickError(pickErrorCode(status));
+      throw new AiPickError(pickErrorCode(status, Boolean(pick.apiKey)));
     }
   }
   let lastError: unknown = null;

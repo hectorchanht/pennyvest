@@ -18,8 +18,8 @@ export interface AiPick {
   apiKey?: string;
 }
 
-/** Why a picked model gave no answer. */
-export type AiPickErrorCode = 'key' | 'credit' | 'model' | 'busy' | 'failed';
+/** Why a picked model gave no answer. `site` = the site's own key was refused, nothing the user can check. */
+export type AiPickErrorCode = 'site' | 'key' | 'credit' | 'model' | 'busy' | 'failed';
 
 export const AI_KEY_HEADER = 'x-openrouter-key';
 

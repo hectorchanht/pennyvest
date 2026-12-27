@@ -117,6 +117,11 @@ describe.each(ROUTES)('%s: the user picks the model', (_name, path, load) => {
     expect(calls.map((c) => c.model)).toEqual([FREE_MODELS[0].id, FREE, OWN]);
   });
 
+  it("the site's own key refused → the user is not told to check a key they never entered", async () => {
+    upstream = 401;
+    expect(await get(FREE)).toMatchObject({ status: 502, body: { code: 'site' } });
+  });
+
   it("a failed pick names the reason, tries no other model, is not cached, and the user's key is in no log, response or cache row", async () => {
     upstream = 401;
     const bad = await get(OWN, USER_KEY);

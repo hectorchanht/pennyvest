@@ -161,6 +161,7 @@
     "use": "使用此模型",
     "forget": "移除 key",
     "errors": {
+      "site": "PennyVest 暫時未能連接免費模型。可改用自選 OpenRouter 模型，或稍後再試。",
       "key": "OpenRouter 不接受此 key，請檢查後再試。",
       "credit": "你的 OpenRouter 帳戶餘額不足，請增值或改選其他模型。",
       "model": "OpenRouter 沒有此模型，請改選其他模型。",
