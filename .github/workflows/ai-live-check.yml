@@ -1,0 +1,34 @@
+name: ai-live-check
+# The default AI answer on pennyvest.space was dead for days behind a 200 with
+# fallback text (found 2026-12-27). This asks for it every 6 hours: no real
+# answer = a red run and an open issue. The issue closes itself on recovery.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: ai-live-check
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/ai-live-check.mjs
+      - name: Alert or clear
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "PennyVest production: the default AI gives no answer"
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --limit 200 --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          if [ "${{ job.status }}" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Answering again: $RUN"
+          elif [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "Site: https://pennyvest.space/en/fund/traditional (production). Worker: pennyvest. Request: GET /api/insights/traditional?locale=en. Run: $RUN. Look for [openrouter] and [workers-ai] in the Worker logs. Causes seen before: OpenRouter key refused; daily Workers AI call limit reached (src/lib/ai/workers-ai.ts)."
+          fi

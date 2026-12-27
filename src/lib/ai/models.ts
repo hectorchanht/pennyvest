@@ -11,7 +11,7 @@ export const FREE_MODELS = [
   { id: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B' },
 ] as const;
 
-/** Workers AI models, run on the site's Cloudflare account within a daily call limit. Picked only, never part of the default. */
+/** Workers AI models, run on the site's Cloudflare account within a daily call limit. The default ends here when no OpenRouter model answers. */
 export const WORKERS_AI_MODELS = [{ id: '@cf/openai/gpt-oss-20b', name: 'GPT-OSS 20B · Cloudflare' }] as const;
 
 /** Every model a visitor can pick without a key. */
@@ -39,9 +39,9 @@ export const isApiKey = (key: string) => API_KEY.test(key);
 export const isFreeModel = (id: string) => SITE_MODELS.some((m) => m.id === id);
 export const isWorkersAiModel = (id: string) => WORKERS_AI_MODELS.some((m) => m.id === id);
 
-/** Can this request reach a model at all? Only OpenRouter calls need a key. */
+/** Can this request reach a model at all? A picked OpenRouter model needs a key; the default can end on Workers AI. */
 export const canAnswer = (pick: AiPick | undefined, siteKey: string | undefined) =>
-  Boolean(pick?.apiKey || siteKey || (pick && isWorkersAiModel(pick.model)));
+  Boolean(!pick || pick.apiKey || siteKey || isWorkersAiModel(pick.model));
 
 /**
  * Read the pick from a request. `undefined` = default, `null` = not allowed:

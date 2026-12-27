@@ -27,7 +27,7 @@ const NewsAnalysisSchema = z.object({
   reasoning: z.string(),
 });
 
-/** Default: a failure is `null`. With a pick: it throws AiPickError and nothing is cached. */
+/** Default: a failure is `null`, kept for 5 minutes. With a pick: it throws AiPickError and nothing is cached. */
 export async function analyzeNewsItem(
   article: RawNewsItem,
   strategyContext: string,
@@ -36,12 +36,10 @@ export async function analyzeNewsItem(
 ): Promise<{ data: NewsAnalysis | null; cachedAt: number }> {
   return withCache<NewsAnalysis | null>(
     `ai:${article.uuid}:${locale}${pickCacheSuffix(pick)}`,
-    TTL.aiAnalysis,
+    (data) => (data ? TTL.aiAnalysis : TTL.aiFailure),
     async () => {
       if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) {
-        if (pick) throw new AiPickError('failed');
-        console.warn('[analyzer] OPENROUTER_API_KEY not set, skipping AI analysis');
-        return null;
+        throw new AiPickError('failed');
       }
       try {
         const result = await generateAiText(

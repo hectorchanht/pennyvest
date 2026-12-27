@@ -1,8 +1,9 @@
 import 'server-only';
 import { AiPickError, generateAiText } from '@/lib/ai/openrouter';
+import { WORKERS_AI_DAILY_CALLS } from '@/lib/ai/workers-ai';
 import { canAnswer, pickCacheSuffix, type AiPick } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
-import { withCache } from './cache';
+import { TTL, withCache } from './cache';
 import { getRecommendations } from './recommendations';
 import { getPricesForStrategy } from './yahoo-finance';
 import { getCryptoPrices } from './coingecko';
@@ -38,34 +39,17 @@ export interface StrategyInsights {
   portfolioNotes: PortfolioNotesData;
 }
 
-const FALLBACK: StrategyInsights = {
-  opportunities: [],
-  portfolioNotes: {
-    actionSummary: 'Hold',
-    description: 'AI analysis temporarily unavailable.',
-    holdingAdjustments: [],
-    riskNote: 'Maintain existing risk parameters.',
-    cashNote: 'No change to cash allocation.',
-  },
-};
-
-/** Default: a failure is the FALLBACK. With a pick: it throws AiPickError and nothing is cached. */
+/** No answer throws AiPickError. The default's failure is remembered for 5 minutes, a pick's not at all. */
 export async function getStrategyInsights(
   strategy: Strategy,
   locale: string,
   pick?: AiPick
 ): Promise<{ data: StrategyInsights; cachedAt: number }> {
-  // No AI key -> serve the fallback WITHOUT caching it, so the first request
-  // after the key is configured generates real insights immediately.
-  if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) {
-    if (pick) throw new AiPickError('failed');
-    return { data: FALLBACK, cachedAt: Date.now() };
-  }
-  return withCache<StrategyInsights>(
-    // v3: v2 entries hold the "AI unavailable" fallback from when most of the
-    // free-model list had been retired by OpenRouter.
-    `insights:v3:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
-    86400, // 24 hours
+  if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) throw new AiPickError('failed');
+  const { data, cachedAt } = await withCache<StrategyInsights | null>(
+    // v4: v3 entries can hold the old "AI unavailable" fallback text.
+    `insights:v4:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
+    (answer) => (answer ? 86400 : TTL.aiFailure), // 24 hours
     async () => {
       try {
         // Gather all context in parallel
@@ -104,7 +88,7 @@ export async function getStrategyInsights(
           locale,
         });
 
-        const { text } = await generateAiText({ prompt }, pick);
+        const { text } = await generateAiText({ prompt }, pick, WORKERS_AI_DAILY_CALLS);
 
         // Parse JSON from response — handle potential markdown fences
         let jsonStr = text.trim();
@@ -120,15 +104,17 @@ export async function getStrategyInsights(
         if (!parsed.opportunities || !parsed.portfolioNotes) {
           console.error('[insights] Invalid AI response structure');
           if (pick) throw new AiPickError('failed');
-          return FALLBACK;
+          return null;
         }
 
         return parsed;
       } catch (e) {
         if (pick) throw e instanceof AiPickError ? e : new AiPickError('failed');
         console.error('[insights] AI generation failed:', e);
-        return FALLBACK;
+        return null;
       }
     }
   );
+  if (!data) throw new AiPickError('failed');
+  return { data, cachedAt };
 }

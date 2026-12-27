@@ -13,7 +13,8 @@ import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
 
 vi.mock('server-only', () => ({}));
-const h = vi.hoisted(() => ({ db: null as unknown, generate: vi.fn() }));
+const h = vi.hoisted(() => ({ db: null as unknown, generate: vi.fn(), workersAi: vi.fn() }));
+vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: async () => ({ env: { AI: { run: h.workersAi } } }) }));
 vi.mock('@/lib/db', () => ({ get sql() { return (h.db as FakeAppDb).sql; } }));
 vi.mock('ai', async (orig) => ({ ...(await orig<typeof import('ai')>()), generateText: h.generate }));
 vi.mock('yahoo-finance2', () => ({
@@ -44,6 +45,7 @@ beforeEach(() => {
   vi.stubEnv('FINNHUB_API_KEY', 'test-key');
   h.db = db = createFakeAppDb();
   h.generate.mockReset();
+  h.workersAi.mockReset().mockRejectedValue(new Error('workers ai down'));
   company = {};
   market = [];
   finnhubUp = true;
@@ -138,11 +140,36 @@ describe('free-model failover', () => {
     expect(h.generate.mock.calls.map(([a]) => a.model.modelId)).toEqual(FREE_MODELS.slice(0, 2).map((m) => m.id));
   });
 
-  it('every model failing throws the last error; only :free models are listed', async () => {
-    h.generate.mockImplementation(async ({ model }) => { throw new Error(model.modelId); });
+  it('every OpenRouter model failing → Workers AI answers; only :free models are listed', async () => {
+    h.generate.mockRejectedValue(new Error('429'));
+    h.workersAi.mockResolvedValue({ response: 'from cloudflare' });
     const { generateAiText } = await import('@/lib/ai/openrouter');
-    await expect(generateAiText({ prompt: 'p' })).rejects.toThrow(FREE_MODELS.at(-1)!.id);
+    expect((await generateAiText({ prompt: 'p' })).text).toBe('from cloudflare');
+    expect(h.generate).toHaveBeenCalledTimes(FREE_MODELS.length);
     expect(FREE_MODELS.every((m) => m.id.endsWith(':free'))).toBe(true);
+  });
+});
+
+describe('the default when the OpenRouter key is refused', () => {
+  beforeEach(() => h.generate.mockRejectedValue(Object.assign(new Error('User not found'), { statusCode: 401 })));
+
+  it('goes to Workers AI after one refused call, not one per model', async () => {
+    h.workersAi.mockResolvedValue({ response: 'ok' });
+    const { generateAiText } = await import('@/lib/ai/openrouter');
+    expect((await generateAiText({ prompt: 'p' })).text).toBe('ok');
+    expect(h.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('news and picks stop at the shared limit; the default insights still get their reserve, up to the day limit', async () => {
+    h.workersAi.mockResolvedValue({ response: 'ok' });
+    const { generateAiText } = await import('@/lib/ai/openrouter');
+    const { WORKERS_AI_DAILY_CALLS, WORKERS_AI_SHARED_CALLS } = await import('@/lib/ai/workers-ai');
+    const drain = async (limit?: number) => {
+      const results = await Promise.allSettled(Array.from({ length: 60 }, () => generateAiText({ prompt: 'p' }, undefined, limit)));
+      return results.filter((r) => r.status === 'fulfilled').length;
+    };
+    expect(await drain()).toBe(WORKERS_AI_SHARED_CALLS);
+    expect(await drain(WORKERS_AI_DAILY_CALLS)).toBe(WORKERS_AI_DAILY_CALLS - WORKERS_AI_SHARED_CALLS);
   });
 });
 
@@ -163,11 +190,24 @@ describe('/api/news/[slug]/impact', () => {
     expect((await res.json()).impacts).toEqual({ 1: { impact: 'bullish', reasoning: 'r' } });
   });
 
-  it('no AI key → flagged unavailable, no news or AI call', async () => {
+  it('no AI key → Workers AI answers', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', '');
-    expect(await (await call()).json()).toMatchObject({ impacts: {}, unavailable: true });
+    h.workersAi.mockResolvedValue({ response: '{"summary":"s","impact":"bearish","reasoning":"r"}' });
+    expect((await (await call()).json()).impacts).toMatchObject({ 1: { impact: 'bearish' }, 2: { impact: 'bearish' } });
     expect(h.generate).not.toHaveBeenCalled();
-    expect(finnhubCalls).toEqual([]);
+  });
+
+  it('no model answers → an error, not a 200 with no impacts; asked again after 5 minutes', async () => {
+    h.generate.mockRejectedValue(new Error('429'));
+    expect((await call()).status).toBe(502);
+    h.generate.mockResolvedValue({ output: { summary: 's', impact: 'neutral', reasoning: 'r' } });
+    vi.setSystemTime(T0 + 301_000);
+    expect((await call()).status).toBe(200);
+  });
+
+  it('no articles → 200, nothing to analyse', async () => {
+    company = {};
+    expect((await call()).status).toBe(200);
   });
 
   it('an unknown locale is treated as English and shares its cache', async () => {
@@ -183,9 +223,12 @@ describe('/api/insights/[slug]', () => {
     opportunities: [{ title: 'T' }],
     portfolioNotes: { actionSummary: 'Add', description: 'd', holdingAdjustments: [], riskNote: 'r', cashNote: 'c' },
   };
-  const call = async (locale = 'en') => {
+  const get = async (locale = 'en') => {
     const { GET } = await import('@/app/api/insights/[slug]/route');
-    const res = await GET(req(`/api/insights/traditional?locale=${locale}`), ctx('traditional'));
+    return GET(req(`/api/insights/traditional?locale=${locale}`), ctx('traditional'));
+  };
+  const call = async (locale = 'en') => {
+    const res = await get(locale);
     expect(res.status).toBe(200);
     return (await res.json()).data;
   };
@@ -203,17 +246,18 @@ describe('/api/insights/[slug]', () => {
   });
 
   it.each([['prose', 'Sorry, I cannot.'], ['wrong shape', '{"opportunities":[]}']])(
-    '%s → safe "Hold" fallback, still 200', async (_name, text) => {
+    '%s → an error, no made-up advice', async (_name, text) => {
       reply(text);
-      expect(await call()).toMatchObject({ opportunities: [], portfolioNotes: { actionSummary: 'Hold' } });
+      const res = await get();
+      expect([res.status, await res.json()]).toEqual([502, { error: 'No AI model answered', code: 'failed' }]);
     });
 
-  it('no AI key → fallback, uncached, so insights start once the key lands', async () => {
+  it('no AI key → Workers AI answers, cached for the day', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', '');
-    expect((await call()).opportunities).toEqual([]);
-    vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
-    reply(JSON.stringify(GOOD));
+    h.workersAi.mockResolvedValue({ response: JSON.stringify(GOOD) });
     expect(await call()).toEqual(GOOD);
+    await call();
+    expect(h.workersAi).toHaveBeenCalledTimes(1);
   });
 
   it.fails('BUG: parses a think block followed by fenced JSON', async () => {
@@ -221,15 +265,18 @@ describe('/api/insights/[slug]', () => {
     expect(await call()).toEqual(GOOD);
   });
 
-  it.fails('BUG: an AI outage is not cached as the answer for 24 h', async () => {
+  it('an AI outage is an error for 5 minutes, never the answer for 24 h', async () => {
     h.generate.mockRejectedValue(new Error('429'));
-    expect((await call()).opportunities).toEqual([]);
+    expect((await get()).status).toBe(502);
+    const asked = h.generate.mock.calls.length;
+    expect((await get()).status).toBe(502);
+    expect(h.generate).toHaveBeenCalledTimes(asked); // remembered, not asked again on every view
     reply(JSON.stringify(GOOD));
-    vi.setSystemTime(T0 + 3_600_000);
+    vi.setSystemTime(T0 + 301_000);
     expect(await call()).toEqual(GOOD);
   });
 
-  it.fails('BUG: junk ?locale= values must not each trigger a new AI generation', async () => {
+  it('junk ?locale= values do not each trigger a new AI generation', async () => {
     reply(JSON.stringify(GOOD));
     await call('en');
     await call('junk-1');

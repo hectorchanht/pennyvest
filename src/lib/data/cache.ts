@@ -17,7 +17,7 @@ async function ensureCacheTable() {
 
 export async function withCache<T>(
   key: string,
-  ttlSeconds: number,
+  ttlSeconds: number | ((data: T) => number),
   fn: () => Promise<T>
 ): Promise<{ data: T; cachedAt: number }> {
   try {
@@ -39,7 +39,7 @@ export async function withCache<T>(
 
   const data = await fn();
   const cachedAt = Date.now();
-  const expiresAt = cachedAt + ttlSeconds * 1000;
+  const expiresAt = cachedAt + (typeof ttlSeconds === 'function' ? ttlSeconds(data) : ttlSeconds) * 1000;
 
   try {
     const jsonData = JSON.stringify(data);
@@ -61,6 +61,7 @@ export async function withCache<T>(
 export const TTL = {
   prices: 300,      // 5 min
   news: 1800,       // 30 min
-  aiAnalysis: 3600, // 1 hr
+  aiAnalysis: 86400, // 24 hr: an article does not change, and AI calls are limited per day
+  aiFailure: 300,   // 5 min: a dead AI is asked again soon, not on every view
   equity: 86400,    // 24 hr
 } as const;

@@ -1,7 +1,7 @@
 import 'server-only';
 import { createOpenAI } from '@ai-sdk/openai';
 import { generateText as aiGenerateText, Output } from 'ai';
-import { FREE_MODELS, isWorkersAiModel, type AiPick, type AiPickErrorCode } from './models';
+import { FREE_MODELS, WORKERS_AI_MODELS, isWorkersAiModel, type AiPick, type AiPickErrorCode } from './models';
 import { generateWithWorkersAi, WorkersAiBudgetError } from './workers-ai';
 
 const openrouter = (apiKey: string) =>
@@ -50,9 +50,11 @@ function pickErrorCode(status: number | undefined, ownKey: boolean): AiPickError
  * not ask for. Throws AiPickError.
  *
  * Without: the free models in order, on the site's key; if one errors (retired
- * 404, saturated 429, 402/403) the next is tried. Throws only if all fail.
+ * 404, saturated 429, 402/403) the next is tried. A 401 refuses the key itself,
+ * so the other models are skipped. Last comes Workers AI, which needs no key,
+ * within `workersAiLimit` calls a day. Throws only if all fail.
  */
-export async function generateAiText(args: AiArgs, pick?: AiPick) {
+export async function generateAiText(args: AiArgs, pick?: AiPick, workersAiLimit?: number) {
   if (pick && isWorkersAiModel(pick.model)) {
     try {
       return await generateWithWorkersAi(pick.model, args);
@@ -61,7 +63,8 @@ export async function generateAiText(args: AiArgs, pick?: AiPick) {
       throw new AiPickError(e instanceof WorkersAiBudgetError ? 'busy' : 'failed');
     }
   }
-  const client = openrouter(pick?.apiKey ?? process.env.OPENROUTER_API_KEY ?? '');
+  const siteKey = process.env.OPENROUTER_API_KEY;
+  const client = openrouter(pick?.apiKey ?? siteKey ?? '');
   if (pick) {
     try {
       return await aiGenerateText({ ...args, model: client(pick.model) });
@@ -71,14 +74,13 @@ export async function generateAiText(args: AiArgs, pick?: AiPick) {
       throw new AiPickError(pickErrorCode(status, Boolean(pick.apiKey)));
     }
   }
-  let lastError: unknown = null;
-  for (const { id } of FREE_MODELS) {
+  for (const { id } of siteKey ? FREE_MODELS : []) {
     try {
       return await aiGenerateText({ ...args, model: client(id) });
     } catch (e) {
-      lastError = e;
       console.warn(`[openrouter] model ${id} failed, trying next:`, e);
+      if (upstreamStatus(e) === 401) break;
     }
   }
-  throw lastError;
+  return await generateWithWorkersAi(WORKERS_AI_MODELS[0].id, args, workersAiLimit);
 }

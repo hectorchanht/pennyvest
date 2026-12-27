@@ -40,6 +40,7 @@ export function createFakeAppDb(
     }
     if (text.startsWith('INSERT INTO data_cache') && text.endsWith('RETURNING data')) {
       const data = Number(cache.get(String(p[0]))?.data ?? 0) + 1; // the counter upsert in ai/workers-ai.ts
+      if (cache.has(String(p[0])) && data > Number(p[3])) return []; // its WHERE: at the limit, no row
       cache.set(String(p[0]), { data, cached_at: p[1], expires_at: p[2] });
       return [{ data }];
     }

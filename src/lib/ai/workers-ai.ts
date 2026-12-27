@@ -11,6 +11,11 @@ import type { AiArgs } from './openrouter';
  * 10,000 free ones the Cloudflare account shares between its apps.
  */
 export const WORKERS_AI_DAILY_CALLS = 40;
+/**
+ * What everything except the default insights may use of it. The 16 calls above
+ * it cover the default insights once a day: 7 funds, 2 languages.
+ */
+export const WORKERS_AI_SHARED_CALLS = 24;
 /** Includes the model's reasoning tokens, so callers' smaller limits do not apply. */
 const MAX_TOKENS = 3000;
 
@@ -22,17 +27,21 @@ export class WorkersAiBudgetError extends Error {
   }
 }
 
-/** Count this call. Throws when over the limit, or when the count cannot be read: no count, no call. */
-async function takeCall(): Promise<void> {
+/**
+ * Count this call. Throws when `limit` is reached (a refused call is not
+ * counted), or when the count cannot be read: no count, no call.
+ */
+async function takeCall(limit: number): Promise<void> {
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
   const rows = await sql`
     INSERT INTO data_cache (key, data, cached_at, expires_at)
     VALUES (${`budget:workers-ai:${day}`}, '1'::jsonb, ${now}, ${now + 2 * 86_400_000})
     ON CONFLICT (key) DO UPDATE SET data = to_jsonb((data_cache.data)::int + 1)
+    WHERE (data_cache.data)::int < ${limit}
     RETURNING data
   `;
-  if (!(Number(rows[0]?.data) <= WORKERS_AI_DAILY_CALLS)) throw new WorkersAiBudgetError();
+  if (rows.length === 0) throw new WorkersAiBudgetError();
 }
 
 /** The answer text. Workers AI models reply as `response`, chat completions or Responses output. */
@@ -51,7 +60,11 @@ export function answerText(out: unknown): string {
   return typeof text === 'string' ? text.trim() : JSON.stringify(text);
 }
 
-export async function generateWithWorkersAi(model: string, args: AiArgs): Promise<{ text: string; output: unknown }> {
+export async function generateWithWorkersAi(
+  model: string,
+  args: AiArgs,
+  dailyLimit = WORKERS_AI_SHARED_CALLS
+): Promise<{ text: string; output: unknown }> {
   const { env } = await getCloudflareContext({ async: true });
   const { AI } = env as { AI?: { run(model: string, input: object): Promise<unknown> } };
   if (!AI) throw new Error('no AI binding');
@@ -62,7 +75,7 @@ export async function generateWithWorkersAi(model: string, args: AiArgs): Promis
     system += `\nReturn ONLY a JSON object, no code fences, matching this JSON schema: ${JSON.stringify(format.schema)}`;
   }
 
-  await takeCall();
+  await takeCall(dailyLimit);
   const text = answerText(
     await AI.run(model, {
       messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: args.prompt }],

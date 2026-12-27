@@ -86,8 +86,6 @@ export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
     articles.length > 0 ? `/api/news/${slug}/impact?locale=${locale}` : null
   );
   const impacts = ai.data?.impacts ?? {};
-  // The default answers 200 with no impacts when every free model failed: say so.
-  const noAnswer = ai.status === 'ready' && Object.keys(impacts).length === 0;
 
   return (
     <section>
@@ -128,7 +126,7 @@ export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
 
       {!loading && !error && articles.length > 0 && (
         <div className="space-y-4">
-          <AiModelPicker status={noAnswer ? 'error' : ai.status} code={ai.code} onRetry={ai.retry} />
+          <AiModelPicker status={ai.status} code={ai.code} onRetry={ai.retry} />
           {articles.map((article) => (
             <Card key={article.id}>
               <CardHeader>

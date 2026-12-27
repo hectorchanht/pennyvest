@@ -25,10 +25,6 @@ export async function GET(
     const pick = readAiPick(req);
     if (pick === null) return Response.json({ error: 'Model not allowed', code: 'model' }, { status: 400 });
 
-    if (!pick && !process.env.OPENROUTER_API_KEY) {
-      return Response.json({ impacts: {}, cachedAt: Date.now(), unavailable: true });
-    }
-
     const locale = req.nextUrl.searchParams.get('locale') === 'zh-HK' ? 'zh-HK' : 'en';
     const { articles } = await getNewsForStrategy(strategy, 5);
 
@@ -67,13 +63,14 @@ export async function GET(
       if (v) impacts[id] = v;
     }
 
-    // One article failing leaves its badge out; the pick failing on all of them is an error to show.
-    if (pickError && Object.keys(impacts).length === 0) throw pickError;
+    // One article failing leaves its badge out; failing on all of them is an error to show.
+    if (articles.length > 0 && Object.keys(impacts).length === 0) throw pickError ?? new AiPickError('failed');
 
     return Response.json({ impacts, cachedAt: Date.now(), model: pick?.model });
   } catch (error) {
     if (error instanceof AiPickError) {
-      return Response.json({ error: 'The picked model did not answer', code: error.code }, { status: 502 });
+      console.error('[api/news/impact] no AI answer:', error.code);
+      return Response.json({ error: 'No AI model answered', code: error.code }, { status: 502 });
     }
     console.error('[api/news/impact]', error);
     return Response.json(
