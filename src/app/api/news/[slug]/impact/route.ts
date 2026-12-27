@@ -2,6 +2,8 @@ import type { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
 import { getNewsForStrategy } from '@/lib/data/news';
 import { analyzeNewsItem } from '@/lib/ai/analyzer';
+import { readAiPick } from '@/lib/ai/models';
+import { AiPickError } from '@/lib/ai/openrouter';
 import type { NewsImpact } from '@/types/news';
 
 // AI calls can take a while on free-tier models; results are cached per
@@ -20,7 +22,10 @@ export async function GET(
       return Response.json({ error: 'Strategy not found' }, { status: 404 });
     }
 
-    if (!process.env.OPENROUTER_API_KEY) {
+    const pick = readAiPick(req);
+    if (pick === null) return Response.json({ error: 'Model not allowed', code: 'model' }, { status: 400 });
+
+    if (!pick && !process.env.OPENROUTER_API_KEY) {
       return Response.json({ impacts: {}, cachedAt: Date.now(), unavailable: true });
     }
 
@@ -33,6 +38,7 @@ export async function GET(
         .map((a) => `${a.ticker} ${Math.round(a.weight * 100)}%`)
         .join(', ');
 
+    let pickError: AiPickError | null = null;
     const entries = await Promise.all(
       articles.map(async (a) => {
         const { data } = await analyzeNewsItem(
@@ -45,8 +51,13 @@ export async function GET(
             publishedAt: a.publishedAt,
           },
           context,
-          locale
-        );
+          locale,
+          pick
+        ).catch((e: unknown) => {
+          if (!(e instanceof AiPickError)) throw e;
+          pickError = e;
+          return { data: null };
+        });
         return [a.id, data ? { impact: data.impact, reasoning: data.reasoning } : null] as const;
       })
     );
@@ -56,8 +67,14 @@ export async function GET(
       if (v) impacts[id] = v;
     }
 
-    return Response.json({ impacts, cachedAt: Date.now() });
+    // One article failing leaves its badge out; the pick failing on all of them is an error to show.
+    if (pickError && Object.keys(impacts).length === 0) throw pickError;
+
+    return Response.json({ impacts, cachedAt: Date.now(), model: pick?.model });
   } catch (error) {
+    if (error instanceof AiPickError) {
+      return Response.json({ error: 'The picked model did not answer', code: error.code }, { status: 502 });
+    }
     console.error('[api/news/impact]', error);
     return Response.json(
       { error: 'Impact analysis temporarily unavailable' },

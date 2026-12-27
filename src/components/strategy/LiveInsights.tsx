@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import AiModelPicker from '@/components/ai/AiModelPicker';
+import { useAiAnswer } from '@/lib/ai/use-ai-answer';
 import { Skeleton } from '@/components/ui/skeleton';
 import OpportunityCard from './OpportunityCard';
 import PortfolioNotes from './PortfolioNotes';
@@ -38,26 +39,8 @@ interface InsightsResponse {
 }
 
 export default function LiveInsights({ slug, locale, labels }: LiveInsightsProps) {
-  const [data, setData] = useState<InsightsResponse['data'] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    fetch(`/api/insights/${slug}?locale=${locale}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<InsightsResponse>;
-      })
-      .then((json) => {
-        setData(json.data);
-      })
-      .catch(() => {
-        setError(true);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [slug, locale]);
+  const { status, data: answer, code, retry } = useAiAnswer<InsightsResponse>(`/api/insights/${slug}?locale=${locale}`);
+  const data = answer?.data;
 
   const oppLabels = {
     confidence: labels.confidence,
@@ -80,36 +63,29 @@ export default function LiveInsights({ slug, locale, labels }: LiveInsightsProps
     actionReduce: labels.actionReduce,
   };
 
-  if (loading) {
-    return (
-      <div className="space-y-8">
-        <section className="mb-8">
-          <Skeleton className="h-6 w-48 mb-4" />
-          <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2">
-            <Skeleton className="h-48 w-full rounded-lg" />
-            <Skeleton className="h-48 w-full rounded-lg" />
-          </div>
-        </section>
-        <section className="mb-8">
-          <Skeleton className="h-6 w-48 mb-4" />
-          <Skeleton className="h-32 w-full rounded-lg" />
-        </section>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <p className="text-sm text-text-muted text-center py-8">
-        {labels.error}
-      </p>
-    );
-  }
-
+  // The picker stays mounted through loading and errors: it holds focus and the
+  // half-typed form, says what went wrong and offers the retry.
   return (
     <>
+      <AiModelPicker status={status} code={code} onRetry={retry} />
+      {status === 'loading' && (
+        <div className="space-y-8">
+          <section className="mb-8">
+            <Skeleton className="h-6 w-48 mb-4" />
+            <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2">
+              <Skeleton className="h-48 w-full rounded-lg" />
+              <Skeleton className="h-48 w-full rounded-lg" />
+            </div>
+          </section>
+          <section className="mb-8">
+            <Skeleton className="h-6 w-48 mb-4" />
+            <Skeleton className="h-32 w-full rounded-lg" />
+          </section>
+        </div>
+      )}
+
       {/* Opportunities */}
-      {data.opportunities.length > 0 && (
+      {data && data.opportunities.length > 0 && (
         <section className="mb-8">
           <div className="mb-4">
             <h2 className="text-xl font-bold text-text-primary">
@@ -128,7 +104,7 @@ export default function LiveInsights({ slug, locale, labels }: LiveInsightsProps
       )}
 
       {/* Portfolio Notes */}
-      {data.portfolioNotes && (
+      {data?.portfolioNotes && (
         <PortfolioNotes
           actionSummary={data.portfolioNotes.actionSummary}
           description={data.portfolioNotes.description}

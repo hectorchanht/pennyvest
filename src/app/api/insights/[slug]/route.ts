@@ -1,6 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
 import { getStrategyInsights } from '@/lib/data/insights';
+import { readAiPick } from '@/lib/ai/models';
+import { AiPickError } from '@/lib/ai/openrouter';
 
 export async function GET(
   req: NextRequest,
@@ -15,10 +17,15 @@ export async function GET(
     }
 
     const locale = new URL(req.url).searchParams.get('locale') || 'en';
-    const result = await getStrategyInsights(strategy, locale);
+    const pick = readAiPick(req);
+    if (pick === null) return Response.json({ error: 'Model not allowed', code: 'model' }, { status: 400 });
+    const result = await getStrategyInsights(strategy, locale, pick);
 
-    return Response.json(result);
+    return Response.json({ ...result, model: pick?.model });
   } catch (error) {
+    if (error instanceof AiPickError) {
+      return Response.json({ error: 'The picked model did not answer', code: error.code }, { status: 502 });
+    }
     console.error('[api/insights]', error);
     return Response.json(
       { error: 'Insights temporarily unavailable' },

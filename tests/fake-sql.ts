@@ -106,7 +106,7 @@ export function createFakeDb(): FakeDb {
       sessions.set(token_hash, { token_hash, user_id, expires_at });
       return [];
     }
-    if (text.includes('FROM pv_auth_sessions')) {
+    if (text.startsWith('SELECT') && text.includes('FROM pv_auth_sessions')) {
       const [tokenHash, now] = p as [string, number];
       const s = sessions.get(tokenHash);
       if (!s || Number(s['expires_at']) <= now) return [];
