@@ -1,5 +1,6 @@
 import 'server-only';
-import { generateTextWithFailover } from '@/lib/ai/openrouter';
+import { AiPickError, generateAiText } from '@/lib/ai/openrouter';
+import { pickCacheSuffix, type AiPick } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { withCache } from './cache';
 import { getRecommendations } from './recommendations';
@@ -48,19 +49,22 @@ const FALLBACK: StrategyInsights = {
   },
 };
 
+/** Default: a failure is the FALLBACK. With a pick: it throws AiPickError and nothing is cached. */
 export async function getStrategyInsights(
   strategy: Strategy,
-  locale: string
+  locale: string,
+  pick?: AiPick
 ): Promise<{ data: StrategyInsights; cachedAt: number }> {
   // No AI key -> serve the fallback WITHOUT caching it, so the first request
   // after the key is configured generates real insights immediately.
-  if (!process.env.OPENROUTER_API_KEY) {
+  if (!pick?.apiKey && !process.env.OPENROUTER_API_KEY) {
+    if (pick) throw new AiPickError('failed');
     return { data: FALLBACK, cachedAt: Date.now() };
   }
   return withCache<StrategyInsights>(
-    // v2: cache key versioned — v1 entries hold the "AI unavailable" fallback
-    // from before OPENROUTER_API_KEY was configured.
-    `insights:v2:${strategy.slug}:${locale}`,
+    // v3: v2 entries hold the "AI unavailable" fallback from when most of the
+    // free-model list had been retired by OpenRouter.
+    `insights:v3:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
     86400, // 24 hours
     async () => {
       try {
@@ -100,10 +104,7 @@ export async function getStrategyInsights(
           locale,
         });
 
-        const { text } = await generateTextWithFailover({
-          prompt,
-          // maxOutputTokens: 2000,
-        });
+        const { text } = await generateAiText({ prompt }, pick);
 
         // Parse JSON from response — handle potential markdown fences
         let jsonStr = text.trim();
@@ -118,11 +119,13 @@ export async function getStrategyInsights(
         // Validate structure
         if (!parsed.opportunities || !parsed.portfolioNotes) {
           console.error('[insights] Invalid AI response structure');
+          if (pick) throw new AiPickError('failed');
           return FALLBACK;
         }
 
         return parsed;
       } catch (e) {
+        if (pick) throw e instanceof AiPickError ? e : new AiPickError('failed');
         console.error('[insights] AI generation failed:', e);
         return FALLBACK;
       }

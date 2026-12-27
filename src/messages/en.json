@@ -146,6 +146,28 @@
     "retry": "Retry",
     "source": "Source"
   },
+  "aiModel": {
+    "label": "AI model",
+    "auto": "Automatic (free models)",
+    "free": "{name} (free)",
+    "own": "Your OpenRouter model",
+    "answering": "Waiting for the model",
+    "retry": "Try again",
+    "modelLabel": "OpenRouter model ID",
+    "keyLabel": "OpenRouter API key",
+    "badModel": "Enter a model ID such as vendor/model",
+    "badKey": "Enter your OpenRouter key",
+    "keyNote": "Your key stays in this browser and is sent only with your AI requests. PennyVest does not store it. OpenRouter bills your account.",
+    "use": "Use this model",
+    "forget": "Remove key",
+    "errors": {
+      "key": "OpenRouter did not accept the key. Check it and try again.",
+      "credit": "Your OpenRouter account is out of credit. Top up or pick another model.",
+      "model": "OpenRouter does not offer this model. Pick another one.",
+      "busy": "This model is at its limit. Try again soon or pick another one.",
+      "failed": "The model gave no usable answer. Try again or pick another one."
+    }
+  },
   "common": {
     "lastUpdated": "Last updated: {time}",
     "staleWarning": "Data may be outdated",

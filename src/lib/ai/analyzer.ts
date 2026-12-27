@@ -1,7 +1,8 @@
 import 'server-only';
 import { Output } from 'ai';
 import { z } from 'zod';
-import { generateTextWithFailover } from './openrouter';
+import { AiPickError, generateAiText } from './openrouter';
+import { pickCacheSuffix, type AiPick } from './models';
 import { buildSystemPrompt, buildAnalysisPrompt } from './prompts';
 import { withCache, TTL } from '@/lib/data/cache';
 
@@ -26,28 +27,35 @@ const NewsAnalysisSchema = z.object({
   reasoning: z.string(),
 });
 
+/** Default: a failure is `null`. With a pick: it throws AiPickError and nothing is cached. */
 export async function analyzeNewsItem(
   article: RawNewsItem,
   strategyContext: string,
-  locale: 'en' | 'zh-HK'
+  locale: 'en' | 'zh-HK',
+  pick?: AiPick
 ): Promise<{ data: NewsAnalysis | null; cachedAt: number }> {
   return withCache<NewsAnalysis | null>(
-    `ai:${article.uuid}:${locale}`,
+    `ai:${article.uuid}:${locale}${pickCacheSuffix(pick)}`,
     TTL.aiAnalysis,
     async () => {
-      if (!process.env.OPENROUTER_API_KEY) {
+      if (!pick?.apiKey && !process.env.OPENROUTER_API_KEY) {
+        if (pick) throw new AiPickError('failed');
         console.warn('[analyzer] OPENROUTER_API_KEY not set, skipping AI analysis');
         return null;
       }
       try {
-        const result = await generateTextWithFailover({
-          output: Output.object({ schema: NewsAnalysisSchema }),
-          system: buildSystemPrompt(locale),
-          prompt: buildAnalysisPrompt(article, strategyContext),
-          maxOutputTokens: 280,
-        });
+        const result = await generateAiText(
+          {
+            output: Output.object({ schema: NewsAnalysisSchema }),
+            system: buildSystemPrompt(locale),
+            prompt: buildAnalysisPrompt(article, strategyContext),
+            maxOutputTokens: 280,
+          },
+          pick
+        );
         return result.output as NewsAnalysis;
       } catch (e) {
+        if (pick) throw e instanceof AiPickError ? e : new AiPickError('failed');
         console.warn('[analyzer] analyzeNewsItem failed (graceful degradation):', e);
         return null;
       }

@@ -146,6 +146,28 @@
     "retry": "重試",
     "source": "來源"
   },
+  "aiModel": {
+    "label": "AI 模型",
+    "auto": "自動（免費模型）",
+    "free": "{name}（免費）",
+    "own": "自選 OpenRouter 模型",
+    "answering": "等待模型回覆",
+    "retry": "再試",
+    "modelLabel": "OpenRouter 模型 ID",
+    "keyLabel": "OpenRouter API key",
+    "badModel": "請輸入模型 ID，例如 vendor/model",
+    "badKey": "請輸入 OpenRouter key",
+    "keyNote": "Key 只存於此瀏覽器，並只隨你的 AI 請求傳送；PennyVest 不會儲存。費用由你的 OpenRouter 帳戶支付。",
+    "use": "使用此模型",
+    "forget": "移除 key",
+    "errors": {
+      "key": "OpenRouter 不接受此 key，請檢查後再試。",
+      "credit": "你的 OpenRouter 帳戶餘額不足，請增值或改選其他模型。",
+      "model": "OpenRouter 沒有此模型，請改選其他模型。",
+      "busy": "此模型已達用量上限，請稍後再試或改選其他模型。",
+      "failed": "模型未能提供可用答案，請再試或改選其他模型。"
+    }
+  },
   "common": {
     "lastUpdated": "最後更新：{time}",
     "staleWarning": "數據可能已過時",

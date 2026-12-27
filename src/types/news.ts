@@ -24,4 +24,6 @@ export interface NewsImpactResponse {
   impacts: Record<string, { impact: NewsImpact; reasoning: string }>;
   cachedAt: number;
   unavailable?: boolean;
+  /** The model the user picked; absent for the default. */
+  model?: string;
 }

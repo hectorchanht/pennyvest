@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
+import { FREE_MODELS } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
 
@@ -132,16 +133,16 @@ describe('strategy news', () => {
 describe('free-model failover', () => {
   it('tries the models in order and stops at the first success', async () => {
     h.generate.mockRejectedValueOnce(new Error('429')).mockResolvedValueOnce({ text: 'ok' });
-    const { generateTextWithFailover, FREE_MODELS } = await import('@/lib/ai/openrouter');
-    expect((await generateTextWithFailover({ prompt: 'p' })).text).toBe('ok');
-    expect(h.generate.mock.calls.map(([a]) => a.model.modelId)).toEqual(FREE_MODELS.slice(0, 2));
+    const { generateAiText } = await import('@/lib/ai/openrouter');
+    expect((await generateAiText({ prompt: 'p' })).text).toBe('ok');
+    expect(h.generate.mock.calls.map(([a]) => a.model.modelId)).toEqual(FREE_MODELS.slice(0, 2).map((m) => m.id));
   });
 
   it('every model failing throws the last error; only :free models are listed', async () => {
     h.generate.mockImplementation(async ({ model }) => { throw new Error(model.modelId); });
-    const { generateTextWithFailover, FREE_MODELS } = await import('@/lib/ai/openrouter');
-    await expect(generateTextWithFailover({ prompt: 'p' })).rejects.toThrow(FREE_MODELS.at(-1));
-    expect(FREE_MODELS.every((m) => m.endsWith(':free'))).toBe(true);
+    const { generateAiText } = await import('@/lib/ai/openrouter');
+    await expect(generateAiText({ prompt: 'p' })).rejects.toThrow(FREE_MODELS.at(-1)!.id);
+    expect(FREE_MODELS.every((m) => m.id.endsWith(':free'))).toBe(true);
   });
 });
 

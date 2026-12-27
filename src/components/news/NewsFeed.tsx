@@ -7,6 +7,8 @@ import { RotateCcw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@astryxdesign/core';
 import AstryxScope from '@/components/astryx/AstryxScope';
+import AiModelPicker from '@/components/ai/AiModelPicker';
+import { useAiAnswer } from '@/lib/ai/use-ai-answer';
 import type { NewsArticle, NewsResponse, NewsImpact, NewsImpactResponse } from '@/types/news';
 
 interface NewsFeedProps {
@@ -55,7 +57,6 @@ function parsePublishedAt(publishedAt: string): string {
 
 export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
   const [articles, setArticles] = useState<NewsArticle[]>([]);
-  const [impacts, setImpacts] = useState<Record<string, { impact: NewsImpact; reasoning: string }>>({});
   const [cachedAt, setCachedAt] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -81,17 +82,12 @@ export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
   }, [fetchNews]);
 
   // AI impact analysis loads progressively after the headlines — never blocks news.
-  useEffect(() => {
-    if (articles.length === 0) return;
-    fetch(`/api/news/${slug}/impact?locale=${locale}`)
-      .then((res) => (res.ok ? (res.json() as Promise<NewsImpactResponse>) : null))
-      .then((json) => {
-        if (json?.impacts) setImpacts(json.impacts);
-      })
-      .catch(() => {
-        // Impact badges simply don't render — news stays usable.
-      });
-  }, [articles, slug, locale]);
+  const ai = useAiAnswer<NewsImpactResponse>(
+    articles.length > 0 ? `/api/news/${slug}/impact?locale=${locale}` : null
+  );
+  const impacts = ai.data?.impacts ?? {};
+  // The default answers 200 with no impacts when every free model failed: say so.
+  const noAnswer = ai.status === 'ready' && Object.keys(impacts).length === 0;
 
   return (
     <section>
@@ -132,6 +128,7 @@ export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
 
       {!loading && !error && articles.length > 0 && (
         <div className="space-y-4">
+          <AiModelPicker status={noAnswer ? 'error' : ai.status} code={ai.code} onRetry={ai.retry} />
           {articles.map((article) => (
             <Card key={article.id}>
               <CardHeader>
