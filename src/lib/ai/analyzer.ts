@@ -2,7 +2,7 @@ import 'server-only';
 import { Output } from 'ai';
 import { z } from 'zod';
 import { AiPickError, generateAiText } from './openrouter';
-import { pickCacheSuffix, type AiPick } from './models';
+import { canAnswer, pickCacheSuffix, type AiPick } from './models';
 import { buildSystemPrompt, buildAnalysisPrompt } from './prompts';
 import { withCache, TTL } from '@/lib/data/cache';
 
@@ -38,7 +38,7 @@ export async function analyzeNewsItem(
     `ai:${article.uuid}:${locale}${pickCacheSuffix(pick)}`,
     TTL.aiAnalysis,
     async () => {
-      if (!pick?.apiKey && !process.env.OPENROUTER_API_KEY) {
+      if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) {
         if (pick) throw new AiPickError('failed');
         console.warn('[analyzer] OPENROUTER_API_KEY not set, skipping AI analysis');
         return null;

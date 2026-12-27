@@ -40,7 +40,7 @@ Each fund page includes a simulated $1M model portfolio with daily P&L, ranked n
 - **News impact analysis** — Category badges, impact scores (X/10), short & mid-term outlook
 - **Investment opportunities** — Confidence scoring, catalysts, risk factors, action recommendations
 - **Portfolio notes** — Per-holding adjustment reasoning, risk management, cash strategy
-- **Your choice of AI model** — Next to each AI answer: automatic (free OpenRouter models), one free model, or your own OpenRouter model and key. The key stays in your browser and goes with your request only
+- **Your choice of AI model** — Next to each AI answer: automatic (free OpenRouter models), one free model (OpenRouter or Cloudflare Workers AI), or your own OpenRouter model and key. The key stays in your browser and goes with your request only
 - **Bilingual** — Full EN / zh-HK support with next-intl, locale-aware routing (`/en`, `/zh`)
 - **Dark-first design** — Green/teal brand palette on dark background
 

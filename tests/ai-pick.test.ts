@@ -4,11 +4,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { AI_KEY_HEADER, FREE_MODELS, isModelId } from '@/lib/ai/models';
+import { AI_KEY_HEADER, FREE_MODELS, isModelId, WORKERS_AI_MODELS } from '@/lib/ai/models';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
 
 vi.mock('server-only', () => ({}));
-const h = vi.hoisted(() => ({ db: null as unknown }));
+const h = vi.hoisted(() => ({ db: null as unknown, aiRun: null as unknown }));
+vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: async () => ({ env: { AI: { run: h.aiRun } } }) }));
 vi.mock('@/lib/db', () => ({ get sql() { return (h.db as FakeAppDb).sql; } }));
 vi.mock('yahoo-finance2', () => ({
   default: class {
@@ -23,6 +24,7 @@ const SITE_KEY = 'site-key-000';
 const USER_KEY = 'sk-or-v1-user-secret-123';
 const OWN = 'anthropic/claude-haiku-5.5';
 const FREE = FREE_MODELS[1].id;
+const CF = WORKERS_AI_MODELS[0].id;
 const INSIGHTS = {
   opportunities: [],
   portfolioNotes: { actionSummary: 'Add', description: 'd', holdingAdjustments: [], riskNote: 'r', cashNote: 'c' },
@@ -32,6 +34,7 @@ const IMPACT = { summary: 's', impact: 'bullish', reasoning: 'r' };
 let db: FakeAppDb;
 let calls: { model: string; auth: string | null }[];
 let upstream: number;
+let cfCalls: string[];
 let logs: string[];
 
 beforeEach(() => {
@@ -45,6 +48,12 @@ beforeEach(() => {
   h.db = db = createFakeAppDb();
   calls = [];
   upstream = 200;
+  cfCalls = [];
+  h.aiRun = async (model: string, input: object) => {
+    cfCalls.push(model);
+    const text = JSON.stringify(JSON.stringify(input).includes('TASK: Generate investment insights') ? INSIGHTS : IMPACT);
+    return { choices: [{ message: { content: `\`\`\`json\n${text}\n\`\`\`` } }] };
+  };
   vi.stubGlobal('fetch', async (raw: string | URL, init?: RequestInit) => {
     const url = new URL(raw);
     if (url.hostname === 'finnhub.io') {
@@ -102,6 +111,25 @@ describe.each(ROUTES)('%s: the user picks the model', (_name, path, load) => {
     vi.stubEnv('OPENROUTER_API_KEY', '');
     expect(await get(OWN, USER_KEY)).toMatchObject({ status: 200, body: { model: OWN } });
     expect(calls).toEqual([{ model: OWN, auth: `Bearer ${USER_KEY}` }]);
+  });
+
+  it('a picked Cloudflare model runs on the Workers AI binding, also when the site has no OpenRouter key', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    const { status, body } = await get(CF);
+    expect({ status, model: body.model }).toEqual({ status: 200, model: CF });
+    expect(JSON.stringify(body)).toContain(path.endsWith('/impact') ? '"impact":"bullish"' : '"actionSummary":"Add"');
+    expect(cfCalls).toEqual([CF]);
+    expect(calls).toEqual([]);
+    await get(CF);
+    expect(cfCalls).toHaveLength(1); // its own cache entry
+  });
+
+  it('the Cloudflare model stops at the daily limit and says so', async () => {
+    const { WORKERS_AI_DAILY_CALLS } = await import('@/lib/ai/workers-ai');
+    const key = `budget:workers-ai:${new Date().toISOString().slice(0, 10)}`;
+    db.cache.set(key, { data: WORKERS_AI_DAILY_CALLS });
+    expect(await get(CF)).toMatchObject({ status: 502, body: { code: 'busy' } });
+    expect(cfCalls).toEqual([]);
   });
 
   it('a paid model without a key is refused before any AI call', async () => {

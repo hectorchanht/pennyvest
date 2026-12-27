@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { RotateCcw } from 'lucide-react';
 import { Button, Selector, Spinner, TextInput } from '@astryxdesign/core';
 import AstryxScope from '@/components/astryx/AstryxScope';
-import { FREE_MODELS, isApiKey, isModelId, type AiPickErrorCode } from '@/lib/ai/models';
+import { SITE_MODELS, isApiKey, isModelId, type AiPickErrorCode } from '@/lib/ai/models';
 import { parseSettings, saveAiSettings, useStoredAiSettings, type AiSettings } from '@/lib/ai/pick-store';
 import type { AiAnswerStatus } from '@/lib/ai/use-ai-answer';
 
@@ -51,7 +51,7 @@ export default function AiModelPicker({
             onChange={choose}
             options={[
               { value: 'auto', label: t('auto') },
-              ...FREE_MODELS.map((m) => ({ value: m.id as string, label: t('free', { name: m.name }) })),
+              ...SITE_MODELS.map((m) => ({ value: m.id as string, label: t('free', { name: m.name }) })),
               { value: 'own', label: t('own') },
             ]}
           />

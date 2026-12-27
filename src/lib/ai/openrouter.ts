@@ -1,7 +1,8 @@
 import 'server-only';
 import { createOpenAI } from '@ai-sdk/openai';
 import { generateText as aiGenerateText, Output } from 'ai';
-import { FREE_MODELS, type AiPick, type AiPickErrorCode } from './models';
+import { FREE_MODELS, isWorkersAiModel, type AiPick, type AiPickErrorCode } from './models';
+import { generateWithWorkersAi, WorkersAiBudgetError } from './workers-ai';
 
 const openrouter = (apiKey: string) =>
   createOpenAI({
@@ -13,7 +14,7 @@ const openrouter = (apiKey: string) =>
     },
   });
 
-type AiArgs = {
+export type AiArgs = {
   prompt: string;
   system?: string;
   maxOutputTokens?: number;
@@ -43,7 +44,8 @@ function pickErrorCode(status: number | undefined, ownKey: boolean): AiPickError
 }
 
 /**
- * With a pick: that model only, on the user's key if one came with the request.
+ * With a pick: that model only, on the user's key if one came with the request
+ * (a Workers AI pick runs on the Worker's binding instead).
  * It never falls over to another model; the user would read an answer they did
  * not ask for. Throws AiPickError.
  *
@@ -51,6 +53,14 @@ function pickErrorCode(status: number | undefined, ownKey: boolean): AiPickError
  * 404, saturated 429, 402/403) the next is tried. Throws only if all fail.
  */
 export async function generateAiText(args: AiArgs, pick?: AiPick) {
+  if (pick && isWorkersAiModel(pick.model)) {
+    try {
+      return await generateWithWorkersAi(pick.model, args);
+    } catch (e) {
+      console.warn(`[workers-ai] picked model ${pick.model} failed:`, e);
+      throw new AiPickError(e instanceof WorkersAiBudgetError ? 'busy' : 'failed');
+    }
+  }
   const client = openrouter(pick?.apiKey ?? process.env.OPENROUTER_API_KEY ?? '');
   if (pick) {
     try {

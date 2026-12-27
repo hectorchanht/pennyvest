@@ -18,6 +18,8 @@
     // pennyvest.dawnstudio.app joins here once its Vercel CNAME is gone: this repo's CF token has no
     // dawnstudio.app zone access (403), so run dawn-studio cf-dns.yml free-vercel with a DNS-capable token first.
   ],
+  // Workers AI for the "GPT-OSS 20B · Cloudflare" pick; daily call limit in src/lib/ai/workers-ai.ts.
+  "ai": { "binding": "AI" },
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://pennyvest.space"
   }

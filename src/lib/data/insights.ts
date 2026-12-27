@@ -1,6 +1,6 @@
 import 'server-only';
 import { AiPickError, generateAiText } from '@/lib/ai/openrouter';
-import { pickCacheSuffix, type AiPick } from '@/lib/ai/models';
+import { canAnswer, pickCacheSuffix, type AiPick } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { withCache } from './cache';
 import { getRecommendations } from './recommendations';
@@ -57,7 +57,7 @@ export async function getStrategyInsights(
 ): Promise<{ data: StrategyInsights; cachedAt: number }> {
   // No AI key -> serve the fallback WITHOUT caching it, so the first request
   // after the key is configured generates real insights immediately.
-  if (!pick?.apiKey && !process.env.OPENROUTER_API_KEY) {
+  if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) {
     if (pick) throw new AiPickError('failed');
     return { data: FALLBACK, cachedAt: Date.now() };
   }

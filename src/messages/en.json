@@ -161,7 +161,7 @@
     "use": "Use this model",
     "forget": "Remove key",
     "errors": {
-      "site": "PennyVest cannot reach the free models right now. Use your own OpenRouter model, or try again later.",
+      "site": "PennyVest cannot reach the free OpenRouter models right now. Pick the Cloudflare model or use your own OpenRouter model.",
       "key": "OpenRouter did not accept the key. Check it and try again.",
       "credit": "Your OpenRouter account is out of credit. Top up or pick another model.",
       "model": "OpenRouter does not offer this model. Pick another one.",

@@ -38,6 +38,11 @@ export function createFakeAppDb(
       const r = cache.get(String(p[0]));
       return r && Number(r.expires_at) > Number(p[1]) ? [r] : [];
     }
+    if (text.startsWith('INSERT INTO data_cache') && text.endsWith('RETURNING data')) {
+      const data = Number(cache.get(String(p[0]))?.data ?? 0) + 1; // the counter upsert in ai/workers-ai.ts
+      cache.set(String(p[0]), { data, cached_at: p[1], expires_at: p[2] });
+      return [{ data }];
+    }
     if (text.startsWith('INSERT INTO data_cache')) {
       cache.set(String(p[0]), {
         data: JSON.parse(String(p[1])),
