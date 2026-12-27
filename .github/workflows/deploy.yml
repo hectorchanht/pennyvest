@@ -33,7 +33,16 @@ jobs:
       # NOTE: pennyvest has no package-lock.json committed, so npm ci is not usable here.
       - run: npm install --no-audit --no-fund
       - run: npm test
-      - run: npm run build:worker
+      # One retry: the build downloads its fonts from Google, and run 52186953155 failed here
+      # on a commit that builds elsewhere. A second failure shows its errors on the run page.
+      - name: Build the Worker
+        run: |
+          for try in 1 2; do
+            if npm run build:worker > build.log 2>&1; then cat build.log; exit 0; fi
+            cat build.log; echo "::warning::build attempt $try failed"
+          done
+          echo "::error::$(grep -iE -A3 'error|failed' build.log | tail -n 20 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit 1
         env:
           DATABASE_URL: ${{ secrets.PENNYVEST_DATABASE_URL }}
           NEON_AUTH_BASE_URL: https://build.invalid
