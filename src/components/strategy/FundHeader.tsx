@@ -44,13 +44,13 @@ export default function FundHeader({ fundName, date, stats, labels }: FundHeader
       {/* Stats row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="flex flex-col gap-0.5">
+          <div key={stat.label} className="flex min-w-0 flex-col gap-0.5">
             <span className="text-xs text-text-secondary uppercase tracking-wide">
               {stat.label}
             </span>
             <span
               className={[
-                'text-xl font-bold',
+                'text-xl font-bold wrap-anywhere',
                 stat.isPositive ? 'text-brand-green' : '',
                 stat.isNegative ? 'text-red-400' : '',
                 !stat.isPositive && !stat.isNegative ? 'text-text-primary' : '',
