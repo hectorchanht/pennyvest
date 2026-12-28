@@ -11,8 +11,8 @@ export interface NewsAnalysis {
   reasoning: string;
 }
 
-/** What one article's cache entry holds. `null`: a failure written before the reason was kept. */
-type CachedAnalysis = NewsAnalysis | { failed: AiPickErrorCode } | null;
+/** What one article's cache entry holds. */
+type CachedAnalysis = NewsAnalysis | { failed: AiPickErrorCode };
 
 const isAnalysis = (c: CachedAnalysis | undefined): c is NewsAnalysis => Boolean(c && !('failed' in c));
 
@@ -37,8 +37,8 @@ export async function analyzeNews(
   locale: 'en' | 'zh-HK',
   pick?: AiPick
 ): Promise<{ analyses: Record<string, NewsAnalysis>; failed: AiPickErrorCode | null }> {
-  // v2: v1 entries can hold a failure (null) for the full TTL.
-  const keyOf = (id: string) => `ai:v2:${id}:${locale}${pickCacheSuffix(pick)}`;
+  // v3: v2 entries can hold English reasoning under zh-HK.
+  const keyOf = (id: string) => `ai:v3:${id}:${locale}${pickCacheSuffix(pick)}`;
   let failed: AiPickErrorCode | null = null;
 
   const cached = await withCacheMany<CachedAnalysis>(
@@ -54,7 +54,7 @@ export async function analyzeNews(
             {
               output: Output.object({ schema: BatchSchema }),
               system: buildSystemPrompt(locale),
-              prompt: buildAnalysisPrompt(missing, strategyContext),
+              prompt: buildAnalysisPrompt(missing, strategyContext, locale),
               maxOutputTokens: 280 * missing.length,
             },
             pick

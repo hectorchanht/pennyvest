@@ -215,6 +215,12 @@ describe('/api/news/[slug]/impact', () => {
     expect(h.generate.mock.calls[1]![0].prompt.match(/title: .*/g)).toEqual(['title: H2']);
   });
 
+  it('a zh-HK request ends with the language instruction, after the English articles', async () => {
+    answering();
+    await call('?locale=zh-HK');
+    expect(h.generate.mock.calls[0]![0].prompt.split('\n').at(-1)).toContain('必須以繁體中文');
+  });
+
   it('a very long article is cut before it is sent', async () => {
     company = { NVDA: [{ ...item(1, 1), summary: 'x'.repeat(12_000) }] };
     answering();
