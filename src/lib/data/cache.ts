@@ -39,8 +39,44 @@ export async function withCache<T>(
 
   const data = await fn();
   const cachedAt = Date.now();
-  const expiresAt = cachedAt + (typeof ttlSeconds === 'function' ? ttlSeconds(data) : ttlSeconds) * 1000;
+  await store(key, data, cachedAt, typeof ttlSeconds === 'function' ? ttlSeconds(data) : ttlSeconds);
+  return { data, cachedAt };
+}
 
+/**
+ * `withCache` for many keys with one fetch: `fn` gets every key without a live
+ * entry, once, and is not called when there is none. A key it leaves out of its
+ * answer is not cached.
+ */
+export async function withCacheMany<T>(
+  keys: string[],
+  ttlSeconds: (data: T) => number,
+  fn: (missing: string[]) => Promise<Map<string, T>>
+): Promise<Map<string, T>> {
+  const found = new Map<string, T>();
+  if (keys.length === 0) return found;
+  try {
+    await ensureCacheTable();
+    const rows = await sql`
+      SELECT key, data FROM data_cache
+      WHERE key = ANY(${keys}) AND expires_at > ${Date.now()}
+    `;
+    for (const row of rows) found.set(row.key as string, row.data as T);
+  } catch (e) {
+    console.warn('[cache] read failed, fetching fresh:', e);
+  }
+
+  const missing = keys.filter((key) => !found.has(key));
+  if (missing.length === 0) return found;
+  const fresh = await fn(missing);
+  const cachedAt = Date.now();
+  await Promise.all([...fresh].map(([key, data]) => store(key, data, cachedAt, ttlSeconds(data))));
+  for (const [key, data] of fresh) found.set(key, data);
+  return found;
+}
+
+async function store(key: string, data: unknown, cachedAt: number, ttlSeconds: number): Promise<void> {
+  const expiresAt = cachedAt + ttlSeconds * 1000;
   try {
     const jsonData = JSON.stringify(data);
     await sql`
@@ -54,8 +90,6 @@ export async function withCache<T>(
   } catch (e) {
     console.warn('[cache] write failed:', e);
   }
-
-  return { data, cachedAt };
 }
 
 export const TTL = {

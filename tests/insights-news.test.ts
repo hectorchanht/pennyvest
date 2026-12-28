@@ -171,29 +171,72 @@ describe('/api/news/[slug]/impact', () => {
     const { GET } = await import('@/app/api/news/[slug]/impact/route');
     return GET(req(`/api/news/future-tech/impact${query}`), ctx('future-tech'));
   };
-  beforeEach(() => { company = { NVDA: [item(1, 1), item(2, 2)] }; });
+  beforeEach(() => { company = { NVDA: [1, 2, 3, 4, 5].map((n) => item(n, n)) }; });
+  /** An answer for the articles in the prompt, by their headline's number; `skip` leaves some out. */
+  const analyse = (prompt: string, skip: number[] = []) => ({
+    articles: [...prompt.matchAll(/^Article (\d+) title: H(\d+)$/gm)]
+      .map(([, n, id]) => ({ n: Number(n), id: Number(id) }))
+      .filter(({ id }) => !skip.includes(id))
+      .map(({ n, id }) => ({ n, impact: 'bullish', reasoning: `r${id}` })),
+  });
+  const answering = (skip?: number[]) =>
+    h.generate.mockImplementation(async ({ prompt }: { prompt: string }) => ({ output: analyse(prompt, skip) }));
+  const impactsOf = async (res: Response) =>
+    Object.fromEntries(Object.entries((await res.json()).impacts as Record<string, { reasoning: string }>).map(([id, v]) => [id, v.reasoning]));
 
-  it('returns the analyses that worked and omits the ones that failed', async () => {
-    h.generate.mockImplementation(async ({ prompt }: { prompt: string }) => {
-      if (prompt.includes('H2')) throw new Error('429');
-      return { output: { summary: 's', impact: 'bullish', reasoning: 'r' } };
-    });
-    const res = await call();
-    expect(res.status).toBe(200);
-    expect((await res.json()).impacts).toEqual({ 1: { impact: 'bullish', reasoning: 'r' } });
+  it('five uncached articles cost one AI call, each article gets its own answer, and the next view costs none', async () => {
+    answering();
+    const all = { 1: 'r1', 2: 'r2', 3: 'r3', 4: 'r4', 5: 'r5' };
+    expect(await impactsOf(await call())).toEqual(all);
+    expect(await impactsOf(await call())).toEqual(all);
+    expect(h.generate).toHaveBeenCalledTimes(1);
   });
 
-  it('no AI key → Workers AI answers', async () => {
+  it('a new article is the only one sent to the AI', async () => {
+    answering();
+    await call();
+    company = { NVDA: [item(6, 0), ...company.NVDA!.slice(0, 4)] };
+    vi.setSystemTime(T0 + 301_000); // the news list is refetched
+    expect(await impactsOf(await call())).toEqual({ 6: 'r6', 1: 'r1', 2: 'r2', 3: 'r3', 4: 'r4' });
+    expect(h.generate).toHaveBeenCalledTimes(2);
+    expect(h.generate.mock.calls[1]![0].prompt.match(/title: .*/g)).toEqual(['title: H6']);
+  });
+
+  it('an article the answer leaves out has no badge, the others keep theirs, and it is asked again after 5 minutes', async () => {
+    answering([2]);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(await impactsOf(res)).toEqual({ 1: 'r1', 3: 'r3', 4: 'r4', 5: 'r5' });
+    await call();
+    expect(h.generate).toHaveBeenCalledTimes(1);
+    answering();
+    vi.setSystemTime(T0 + 301_000);
+    expect(await impactsOf(await call())).toMatchObject({ 2: 'r2' });
+    expect(h.generate.mock.calls[1]![0].prompt.match(/title: .*/g)).toEqual(['title: H2']);
+  });
+
+  it('a very long article is cut before it is sent', async () => {
+    company = { NVDA: [{ ...item(1, 1), summary: 'x'.repeat(12_000) }] };
+    answering();
+    await call();
+    expect(h.generate.mock.calls[0]![0].prompt.length).toBeLessThan(2000);
+  });
+
+  it('no AI key → one Workers AI call answers for the whole list', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', '');
-    h.workersAi.mockResolvedValue({ response: '{"summary":"s","impact":"bearish","reasoning":"r"}' });
-    expect((await (await call()).json()).impacts).toMatchObject({ 1: { impact: 'bearish' }, 2: { impact: 'bearish' } });
+    h.workersAi.mockImplementation(async (_model: string, input: { messages: { content: string }[] }) => ({
+      response: JSON.stringify(analyse(input.messages.at(-1)!.content)),
+    }));
+    expect(Object.keys((await (await call()).json()).impacts)).toHaveLength(5);
+    expect(h.workersAi).toHaveBeenCalledTimes(1);
     expect(h.generate).not.toHaveBeenCalled();
   });
 
   it('no model answers → an error, not a 200 with no impacts; asked again after 5 minutes', async () => {
     h.generate.mockRejectedValue(new Error('429'));
-    expect((await call()).status).toBe(502);
-    h.generate.mockResolvedValue({ output: { summary: 's', impact: 'neutral', reasoning: 'r' } });
+    const res = await call();
+    expect([res.status, (await res.json()).code]).toEqual([502, 'failed']);
+    answering();
     vi.setSystemTime(T0 + 301_000);
     expect((await call()).status).toBe(200);
   });
@@ -204,10 +247,28 @@ describe('/api/news/[slug]/impact', () => {
   });
 
   it('an unknown locale is treated as English and shares its cache', async () => {
-    h.generate.mockResolvedValue({ output: { summary: 's', impact: 'neutral', reasoning: 'r' } });
+    answering();
     await call('?locale=en');
     await call('?locale=xx');
-    expect(h.generate).toHaveBeenCalledTimes(2); // one per article
+    expect(h.generate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the default when its daily calls are used up', () => {
+  it.each([
+    ['insights', () => import('@/app/api/insights/[slug]/route')],
+    ['news impact', () => import('@/app/api/news/[slug]/impact/route')],
+  ])('%s says busy, also when the failure comes from the cache', async (_name, load) => {
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    company = { JNJ: [item(1, 1)] };
+    const { WORKERS_AI_DAILY_CALLS } = await import('@/lib/ai/workers-ai');
+    db.cache.set(`budget:workers-ai:${new Date(T0).toISOString().slice(0, 10)}`, { data: WORKERS_AI_DAILY_CALLS });
+    const { GET } = await load();
+    for (let view = 0; view < 2; view++) {
+      const res = await GET(req('/api/x/traditional?locale=en'), ctx('traditional'));
+      expect([res.status, (await res.json()).code]).toEqual([502, 'busy']);
+    }
+    expect(h.workersAi).not.toHaveBeenCalled();
   });
 });
 

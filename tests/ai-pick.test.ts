@@ -22,7 +22,7 @@ const INSIGHTS = {
   opportunities: [],
   portfolioNotes: { actionSummary: 'Add', description: 'd', holdingAdjustments: [], riskNote: 'r', cashNote: 'c' },
 };
-const IMPACT = { summary: 's', impact: 'bullish', reasoning: 'r' };
+const IMPACT = { articles: [{ n: 1, impact: 'bullish', reasoning: 'r' }] };
 
 let db: FakeAppDb;
 let calls: { model: string; auth: string | null }[];

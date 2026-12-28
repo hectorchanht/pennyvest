@@ -1,7 +1,7 @@
 import 'server-only';
-import { AiPickError, generateAiText } from '@/lib/ai/openrouter';
+import { AiPickError, aiErrorCode, generateAiText } from '@/lib/ai/openrouter';
 import { WORKERS_AI_DAILY_CALLS } from '@/lib/ai/workers-ai';
-import { canAnswer, pickCacheSuffix, type AiPick } from '@/lib/ai/models';
+import { canAnswer, pickCacheSuffix, type AiPick, type AiPickErrorCode } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { TTL, withCache } from './cache';
 import { getRecommendations } from './recommendations';
@@ -46,10 +46,10 @@ export async function getStrategyInsights(
   pick?: AiPick
 ): Promise<{ data: StrategyInsights; cachedAt: number }> {
   if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) throw new AiPickError('failed');
-  const { data, cachedAt } = await withCache<StrategyInsights | null>(
+  const { data, cachedAt } = await withCache<StrategyInsights | { failed: AiPickErrorCode } | null>(
     // v4: v3 entries can hold the old "AI unavailable" fallback text.
     `insights:v4:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
-    (answer) => (answer ? 86400 : TTL.aiFailure), // 24 hours
+    (answer) => (answer && !('failed' in answer) ? 86400 : TTL.aiFailure), // 24 hours
     async () => {
       try {
         // Gather all context in parallel
@@ -103,18 +103,19 @@ export async function getStrategyInsights(
         // Validate structure
         if (!parsed.opportunities || !parsed.portfolioNotes) {
           console.error('[insights] Invalid AI response structure');
-          if (pick) throw new AiPickError('failed');
-          return null;
+          throw new AiPickError('failed');
         }
 
         return parsed;
       } catch (e) {
-        if (pick) throw e instanceof AiPickError ? e : new AiPickError('failed');
+        const failed = aiErrorCode(e);
+        if (pick) throw new AiPickError(failed);
         console.error('[insights] AI generation failed:', e);
-        return null;
+        return { failed };
       }
     }
   );
-  if (!data) throw new AiPickError('failed');
+  // null: a failure cached before the reason was kept.
+  if (!data || 'failed' in data) throw new AiPickError(data?.failed ?? 'failed');
   return { data, cachedAt };
 }

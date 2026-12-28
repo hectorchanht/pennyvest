@@ -38,6 +38,11 @@ export function createFakeAppDb(
       const r = cache.get(String(p[0]));
       return r && Number(r.expires_at) > Number(p[1]) ? [r] : [];
     }
+    if (text.startsWith('SELECT key, data FROM data_cache WHERE key = ANY($1)')) {
+      return (p[0] as string[])
+        .filter((key) => Number(cache.get(key)?.expires_at) > Number(p[1]))
+        .map((key) => ({ key, data: cache.get(key)!.data }));
+    }
     if (text.startsWith('INSERT INTO data_cache') && text.endsWith('RETURNING data')) {
       const data = Number(cache.get(String(p[0]))?.data ?? 0) + 1; // the counter upsert in ai/workers-ai.ts
       if (cache.has(String(p[0])) && data > Number(p[3])) return []; // its WHERE: at the limit, no row

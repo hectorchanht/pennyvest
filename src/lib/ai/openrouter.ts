@@ -21,13 +21,16 @@ export type AiArgs = {
   output?: ReturnType<typeof Output.object>;
 };
 
-/** The picked model gave no answer. Carries no upstream detail, so a user's key cannot leak through it. */
+/** No answer, and why. Carries no upstream detail, so a user's key cannot leak through it. */
 export class AiPickError extends Error {
   constructor(readonly code: AiPickErrorCode) {
-    super(`picked model failed: ${code}`);
+    super(`no AI answer: ${code}`);
     this.name = 'AiPickError';
   }
 }
+
+/** The reason to show for a failed AI call. */
+export const aiErrorCode = (e: unknown): AiPickErrorCode => (e instanceof AiPickError ? e.code : 'failed');
 
 function upstreamStatus(e: unknown): number | undefined {
   const err = e as { statusCode?: number; lastError?: { statusCode?: number } } | null;
@@ -52,7 +55,8 @@ function pickErrorCode(status: number | undefined, ownKey: boolean): AiPickError
  * Without: the free models in order, on the site's key; if one errors (retired
  * 404, saturated 429, 402/403) the next is tried. A 401 refuses the key itself,
  * so the other models are skipped. Last comes Workers AI, which needs no key,
- * within `workersAiLimit` calls a day. Throws only if all fail.
+ * within `workersAiLimit` calls a day. Throws only if all fail: AiPickError
+ * `busy` when those calls are used up.
  */
 export async function generateAiText(args: AiArgs, pick?: AiPick, workersAiLimit?: number) {
   if (pick && isWorkersAiModel(pick.model)) {
@@ -82,5 +86,9 @@ export async function generateAiText(args: AiArgs, pick?: AiPick, workersAiLimit
       if (upstreamStatus(e) === 401) break;
     }
   }
-  return await generateWithWorkersAi(WORKERS_AI_MODELS[0].id, args, workersAiLimit);
+  try {
+    return await generateWithWorkersAi(WORKERS_AI_MODELS[0].id, args, workersAiLimit);
+  } catch (e) {
+    throw e instanceof WorkersAiBudgetError ? new AiPickError('busy') : e;
+  }
 }

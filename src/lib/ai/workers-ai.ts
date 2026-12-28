@@ -16,7 +16,7 @@ export const WORKERS_AI_DAILY_CALLS = 40;
  * it cover the default insights once a day (4 funds, 2 languages) and 2 retries.
  */
 export const WORKERS_AI_SHARED_CALLS = 30;
-/** Includes the model's reasoning tokens, so callers' smaller limits do not apply. */
+/** Includes the model's reasoning tokens, so callers' smaller limits do not apply. Has to fit five news analyses. */
 const MAX_TOKENS = 3000;
 
 /** Today's calls are used up. */

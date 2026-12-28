@@ -1,13 +1,13 @@
 import type { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
 import { getNewsForStrategy } from '@/lib/data/news';
-import { analyzeNewsItem } from '@/lib/ai/analyzer';
+import { analyzeNews } from '@/lib/ai/analyzer';
 import { readAiPick } from '@/lib/ai/models';
 import { AiPickError } from '@/lib/ai/openrouter';
 import type { NewsImpact } from '@/types/news';
 
 // AI calls can take a while on free-tier models; results are cached per
-// article in the DB, so only the first uncached hit pays this cost.
+// article in the DB, and all uncached articles of a fund share one call.
 export const maxDuration = 60;
 
 export async function GET(
@@ -34,37 +34,18 @@ export async function GET(
         .map((a) => `${a.ticker} ${Math.round(a.weight * 100)}%`)
         .join(', ');
 
-    let pickError: AiPickError | null = null;
-    const entries = await Promise.all(
-      articles.map(async (a) => {
-        const { data } = await analyzeNewsItem(
-          {
-            uuid: a.id,
-            title: a.headline,
-            description: a.summary,
-            url: a.url,
-            source: a.source,
-            publishedAt: a.publishedAt,
-          },
-          context,
-          locale,
-          pick
-        ).catch((e: unknown) => {
-          if (!(e instanceof AiPickError)) throw e;
-          pickError = e;
-          return { data: null };
-        });
-        return [a.id, data ? { impact: data.impact, reasoning: data.reasoning } : null] as const;
-      })
+    const { analyses, failed } = await analyzeNews(
+      articles.map((a) => ({ id: a.id, title: a.headline, description: a.summary })),
+      context,
+      locale,
+      pick
     );
 
     const impacts: Record<string, { impact: NewsImpact; reasoning: string }> = {};
-    for (const [id, v] of entries) {
-      if (v) impacts[id] = v;
-    }
+    for (const [id, { impact, reasoning }] of Object.entries(analyses)) impacts[id] = { impact, reasoning };
 
     // One article failing leaves its badge out; failing on all of them is an error to show.
-    if (articles.length > 0 && Object.keys(impacts).length === 0) throw pickError ?? new AiPickError('failed');
+    if (failed && Object.keys(impacts).length === 0) throw new AiPickError(failed);
 
     return Response.json({ impacts, cachedAt: Date.now(), model: pick?.model });
   } catch (error) {
