@@ -1,8 +1,9 @@
 import 'server-only';
 import { Output } from 'ai';
 import { z } from 'zod';
-import { aiErrorCode, generateAiText } from './openrouter';
-import { canAnswer, pickCacheSuffix, type AiPick, type AiPickErrorCode } from './models';
+import { aiFailure } from './errors';
+import { generateAiText } from './openrouter';
+import { canAnswer, pickCacheSuffix, type AiFailure, type AiPick, type AiPickErrorCode } from './models';
 import { buildSystemPrompt, buildAnalysisPrompt } from './prompts';
 import { lockAiAnswer } from './script-lock';
 import { withCacheMany, TTL } from '@/lib/data/cache';
@@ -13,7 +14,7 @@ export interface NewsAnalysis {
 }
 
 /** What one article's cache entry holds. */
-type CachedAnalysis = NewsAnalysis | { failed: AiPickErrorCode };
+type CachedAnalysis = NewsAnalysis | { failed: AiPickErrorCode; message?: string };
 
 const isAnalysis = (c: CachedAnalysis | undefined): c is NewsAnalysis => Boolean(c && !('failed' in c));
 
@@ -55,10 +56,10 @@ export async function analyzeNews(
   strategyContext: string,
   locale: 'en' | 'zh-HK',
   pick?: AiPick
-): Promise<{ analyses: Record<string, NewsAnalysis>; failed: AiPickErrorCode | null }> {
+): Promise<{ analyses: Record<string, NewsAnalysis>; failed: AiFailure | null }> {
   // v3: v2 entries can hold English reasoning under zh-HK.
   const keyOf = (id: string) => `ai:v3:${id}:${locale}${pickCacheSuffix(pick)}`;
-  let failed: AiPickErrorCode | null = null;
+  let failed: AiFailure | null = null;
 
   const cached = await withCacheMany<CachedAnalysis>(
     articles.map((a) => keyOf(a.id)),
@@ -66,7 +67,7 @@ export async function analyzeNews(
     async (missingKeys) => {
       const missing = articles.filter((a) => missingKeys.includes(keyOf(a.id)));
       const answers = new Map<string, CachedAnalysis>();
-      let code: AiPickErrorCode = 'failed'; // also for an article the answer left out
+      let failure: AiFailure = { code: 'failed' }; // also for an article the answer left out
       if (canAnswer(pick, process.env.OPENROUTER_API_KEY)) {
         try {
           const result = await generateAiText(
@@ -83,14 +84,14 @@ export async function analyzeNews(
             if (article) answers.set(keyOf(article.id), { impact, reasoning });
           }
         } catch (e) {
-          code = aiErrorCode(e);
+          failure = aiFailure(e);
           console.warn('[analyzer] news analysis failed:', e);
         }
       }
       for (const a of missing) {
         if (answers.has(keyOf(a.id))) continue;
-        failed = code;
-        if (!pick) answers.set(keyOf(a.id), { failed: code });
+        failed = failure;
+        if (!pick) answers.set(keyOf(a.id), { failed: failure.code, message: failure.message });
       }
       return answers;
     }
@@ -100,7 +101,7 @@ export async function analyzeNews(
   for (const { id } of articles) {
     const entry = cached.get(keyOf(id));
     if (isAnalysis(entry)) analyses[id] = entry;
-    else failed ??= entry?.failed ?? 'failed';
+    else failed ??= { code: entry?.failed ?? 'failed', message: entry?.message };
   }
   return { analyses: await lockAiAnswer(analyses, locale), failed };
 }

@@ -4,8 +4,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { AI_KEY_HEADER, FREE_MODELS, isModelId, WORKERS_AI_MODELS } from '@/lib/ai/models';
+import { AI_KEY_HEADER, DEFAULT_FREE_MODELS, DEFAULT_WORKERS_AI_MODEL, isModelId } from '@/lib/ai/models';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
+import { catalog, cfModel, isListUrl, orModel } from './fake-model-lists';
 
 vi.mock('server-only', () => ({}));
 const h = vi.hoisted(() => ({ db: null as unknown, aiRun: null as unknown }));
@@ -16,8 +17,8 @@ vi.mock('yahoo-finance2', () => import('./fake-yahoo'));
 const SITE_KEY = 'site-key-000';
 const USER_KEY = 'sk-or-v1-user-secret-123';
 const OWN = 'anthropic/claude-haiku-5.5';
-const FREE = FREE_MODELS[1].id;
-const CF = WORKERS_AI_MODELS[0].id;
+const FREE = DEFAULT_FREE_MODELS[1];
+const CF = DEFAULT_WORKERS_AI_MODEL;
 const INSIGHTS = {
   opportunities: [],
   portfolioNotes: { actionSummary: 'Add', description: 'd', holdingAdjustments: [], riskNote: 'r', cashNote: 'c' },
@@ -49,6 +50,9 @@ beforeEach(() => {
   };
   vi.stubGlobal('fetch', async (raw: string | URL, init?: RequestInit) => {
     const url = new URL(raw);
+    if (isListUrl(url)) {
+      return Response.json(url.hostname === 'openrouter.ai' ? { data: DEFAULT_FREE_MODELS.map((id) => orModel(id)) } : catalog(cfModel(CF, 0.2, 0.3)));
+    }
     if (url.hostname === 'finnhub.io') {
       if (url.pathname.endsWith('/recommendation')) return Response.json([]);
       return Response.json([{ id: 1, headline: 'H1', summary: '', source: 'S', url: 'https://n.test/1', image: '', category: '', datetime: Date.now() / 1000 - 60, related: '' }]);
@@ -92,7 +96,7 @@ describe.each(ROUTES)('%s: the user picks the model', (_name, path, load) => {
 
   it('no pick → the default list on the site key', async () => {
     expect((await get()).status).toBe(200);
-    expect(calls).toEqual([{ model: FREE_MODELS[0].id, auth: `Bearer ${SITE_KEY}` }]);
+    expect(calls).toEqual([{ model: DEFAULT_FREE_MODELS[0], auth: `Bearer ${SITE_KEY}` }]);
   });
 
   it('a picked free model is the one called, on the site key', async () => {
@@ -135,18 +139,18 @@ describe.each(ROUTES)('%s: the user picks the model', (_name, path, load) => {
     await get(FREE);
     await get(OWN, USER_KEY);
     await get(OWN, USER_KEY);
-    expect(calls.map((c) => c.model)).toEqual([FREE_MODELS[0].id, FREE, OWN]);
+    expect(calls.map((c) => c.model)).toEqual([DEFAULT_FREE_MODELS[0], FREE, OWN]);
   });
 
   it("the site's own key refused → the user is not told to check a key they never entered", async () => {
     upstream = 401;
-    expect(await get(FREE)).toMatchObject({ status: 502, body: { code: 'site' } });
+    expect(await get(FREE)).toMatchObject({ status: 502, body: { code: 'site', message: 'refused for sk-or-v1-user-secret-123 (HTTP 401)' } });
   });
 
   it("a failed pick names the reason, tries no other model, is not cached, and the user's key is in no log, response or cache row", async () => {
     upstream = 401;
     const bad = await get(OWN, USER_KEY);
-    expect(bad).toMatchObject({ status: 502, body: { code: 'key' } });
+    expect(bad).toMatchObject({ status: 502, body: { code: 'key', message: 'refused for [key] (HTTP 401)' } });
     expect(calls.map((c) => c.model)).toEqual([OWN]);
     upstream = 200;
     const good = await get(OWN, USER_KEY);
@@ -185,8 +189,8 @@ describe('browser side: the request carries the pick', () => {
     expect(await send({ mode: 'auto', ...saved })).toEqual({ url: '/api/x?locale=en', headers: {} });
   });
 
-  it('a retired free model or a missing key falls back to the default', async () => {
-    expect((await send({ mode: 'free', free: 'gone/model:free' })).url).toBe('/api/x?locale=en');
+  it('a pick that is not a free id, or a missing key, falls back to the default', async () => {
+    expect((await send({ mode: 'free', free: 'paid/model' })).url).toBe('/api/x?locale=en');
     expect((await send({ mode: 'own', ownModel: OWN })).url).toBe('/api/x?locale=en');
   });
 });

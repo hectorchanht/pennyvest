@@ -1,5 +1,6 @@
 import 'server-only';
-import { AiPickError, aiErrorCode, generateAiText } from '@/lib/ai/openrouter';
+import { AiPickError, aiFailure } from '@/lib/ai/errors';
+import { generateAiText } from '@/lib/ai/openrouter';
 import { WORKERS_AI_DAILY_CALLS } from '@/lib/ai/workers-ai';
 import { canAnswer, pickCacheSuffix, type AiPick, type AiPickErrorCode } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
@@ -79,7 +80,7 @@ export async function getStrategyInsights(
   pick?: AiPick
 ): Promise<{ data: StrategyInsights; cachedAt: number }> {
   if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) throw new AiPickError('failed');
-  const { data, cachedAt } = await withCache<StrategyInsights | { failed: AiPickErrorCode } | null>(
+  const { data, cachedAt } = await withCache<StrategyInsights | { failed: AiPickErrorCode; message?: string } | null>(
     // v5: v4 entries can hold English under zh-HK.
     `insights:v5:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
     (answer) => (answer && !('failed' in answer) ? 86400 : TTL.aiFailure), // 24 hours
@@ -131,14 +132,14 @@ export async function getStrategyInsights(
         if (isChinese(second)) return second;
         throw new AiPickError('failed');
       } catch (e) {
-        const failed = aiErrorCode(e);
-        if (pick) throw new AiPickError(failed);
+        const { code, message } = aiFailure(e);
+        if (pick) throw new AiPickError(code, message);
         console.error('[insights] AI generation failed:', e);
-        return { failed };
+        return { failed: code, message };
       }
     }
   );
   // null: a failure cached before the reason was kept.
-  if (!data || 'failed' in data) throw new AiPickError(data?.failed ?? 'failed');
+  if (!data || 'failed' in data) throw new AiPickError(data?.failed ?? 'failed', data?.message);
   return { data: await lockAiAnswer(data, locale), cachedAt };
 }

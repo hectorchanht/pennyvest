@@ -39,7 +39,7 @@ interface InsightsResponse {
 }
 
 export default function LiveInsights({ slug, locale, labels }: LiveInsightsProps) {
-  const { status, data: answer, code, retry } = useAiAnswer<InsightsResponse>(`/api/insights/${slug}?locale=${locale}`);
+  const { status, data: answer, code, detail, retry } = useAiAnswer<InsightsResponse>(`/api/insights/${slug}?locale=${locale}`);
   const data = answer?.data;
 
   const oppLabels = {
@@ -67,7 +67,7 @@ export default function LiveInsights({ slug, locale, labels }: LiveInsightsProps
   // half-typed form, says what went wrong and offers the retry.
   return (
     <>
-      <AiModelPicker status={status} code={code} onRetry={retry} />
+      <AiModelPicker status={status} code={code} detail={detail} onRetry={retry} />
       {status === 'loading' && (
         <div className="space-y-8">
           <section className="mb-8">

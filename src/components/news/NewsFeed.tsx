@@ -126,7 +126,7 @@ export default function NewsFeed({ slug, locale, labels }: NewsFeedProps) {
 
       {!loading && !error && articles.length > 0 && (
         <div className="space-y-4">
-          <AiModelPicker status={ai.status} code={ai.code} onRetry={ai.retry} />
+          <AiModelPicker status={ai.status} code={ai.code} detail={ai.detail} onRetry={ai.retry} />
           {articles.map((article) => (
             <Card key={article.id}>
               <CardHeader>

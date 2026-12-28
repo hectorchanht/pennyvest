@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { AI_KEY_HEADER, isApiKey, isFreeModel, isModelId, type AiPick, type AiPickErrorCode } from './models';
+import { AI_KEY_HEADER, isApiKey, isModelId, isSiteModelId, type AiFailure, type AiPick, type AiPickErrorCode } from './models';
 
 // The model the user picked, kept in this browser only. The key travels in a
 // request header with the user's own model and nowhere else.
@@ -23,7 +23,7 @@ export interface AiSettings {
 /** Fallback when storage is blocked (private mode): the pick lasts for the visit. */
 let memory: string | null = null;
 
-/** Stored text → settings. A pick that can no longer run (retired model, no key) becomes the default. */
+/** Stored text → settings. A pick that cannot run (no key) becomes the default; the picker drops a retired model once the live list is in. */
 export function parseSettings(raw: string | null): AiSettings {
   let r: Partial<Record<keyof AiSettings, unknown>> = {};
   try {
@@ -33,7 +33,7 @@ export function parseSettings(raw: string | null): AiSettings {
   }
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const s: AiSettings = { mode: 'auto', free: text(r.free), ownModel: text(r.ownModel), ownKey: text(r.ownKey) };
-  if (r.mode === 'free' && isFreeModel(s.free)) s.mode = 'free';
+  if (r.mode === 'free' && isSiteModelId(s.free)) s.mode = 'free';
   if (r.mode === 'own' && isModelId(s.ownModel) && isApiKey(s.ownKey)) s.mode = 'own';
   return s;
 }
@@ -75,7 +75,11 @@ function subscribe(onChange: () => void) {
 export const useStoredAiSettings = () => useSyncExternalStore<string | null>(subscribe, read, () => null);
 
 export class AiRequestError extends Error {
-  constructor(readonly code: AiPickErrorCode | null) {
+  constructor(
+    readonly code: AiPickErrorCode | null,
+    /** The provider's own words. */
+    readonly detail: string | null = null
+  ) {
     super(`AI request failed: ${code ?? 'unknown'}`);
   }
 }
@@ -86,8 +90,8 @@ export async function fetchWithPick<T>(path: string, stored: string, signal: Abo
   const url = pick ? `${path}${path.includes('?') ? '&' : '?'}model=${encodeURIComponent(pick.model)}` : path;
   const res = await fetch(url, { signal, headers: pick?.apiKey ? { [AI_KEY_HEADER]: pick.apiKey } : {} });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { code?: AiPickErrorCode } | null;
-    throw new AiRequestError(body?.code ?? null);
+    const body = (await res.json().catch(() => null)) as Partial<AiFailure> | null;
+    throw new AiRequestError(body?.code ?? null, body?.message ?? null);
   }
   return (await res.json()) as T;
 }

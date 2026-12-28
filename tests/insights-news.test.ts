@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
-import { FREE_MODELS } from '@/lib/ai/models';
+import { DEFAULT_FREE_MODELS } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
 
@@ -130,7 +130,7 @@ describe('free-model failover', () => {
     h.generate.mockRejectedValueOnce(new Error('429')).mockResolvedValueOnce({ text: 'ok' });
     const { generateAiText } = await import('@/lib/ai/openrouter');
     expect((await generateAiText({ prompt: 'p' })).text).toBe('ok');
-    expect(h.generate.mock.calls.map(([a]) => a.model.modelId)).toEqual(FREE_MODELS.slice(0, 2).map((m) => m.id));
+    expect(h.generate.mock.calls.map(([a]) => a.model.modelId)).toEqual(DEFAULT_FREE_MODELS.slice(0, 2));
   });
 
   it('every OpenRouter model failing → Workers AI answers; only :free models are listed', async () => {
@@ -138,8 +138,8 @@ describe('free-model failover', () => {
     h.workersAi.mockResolvedValue({ response: 'from cloudflare' });
     const { generateAiText } = await import('@/lib/ai/openrouter');
     expect((await generateAiText({ prompt: 'p' })).text).toBe('from cloudflare');
-    expect(h.generate).toHaveBeenCalledTimes(FREE_MODELS.length);
-    expect(FREE_MODELS.every((m) => m.id.endsWith(':free'))).toBe(true);
+    expect(h.generate).toHaveBeenCalledTimes(DEFAULT_FREE_MODELS.length);
+    expect(DEFAULT_FREE_MODELS.every((id) => id.endsWith(':free'))).toBe(true);
   });
 });
 

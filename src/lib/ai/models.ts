@@ -1,21 +1,31 @@
 // Which model answers. Shared by the picker (browser) and the AI routes (server).
 
-/**
- * Free-tier OpenRouter models, served with the site's key. The default tries
- * them in this order. OpenRouter rotates its free roster: keep this list
- * current (verified 2026-12-27 against openrouter.ai/api/v1/models).
- */
-export const FREE_MODELS = [
-  { id: 'z-ai/glm-5.3:free', name: 'GLM 5.3' },
-  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', name: 'Nemotron 3 Ultra' },
-  { id: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B' },
+// The lists a visitor picks from come live from the providers (site-models.ts).
+// The names below are only the default's order.
+
+/** OpenRouter models the default tries, best first, skipping any OpenRouter no longer lists. Free ones only: they run on the site's key. */
+export const DEFAULT_FREE_MODELS = [
+  'z-ai/glm-5.3:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'google/gemma-4-31b-it:free',
 ] as const;
 
-/** Workers AI models, run on the site's Cloudflare account within a daily call limit. The default ends here when no OpenRouter model answers. */
-export const WORKERS_AI_MODELS = [{ id: '@cf/openai/gpt-oss-20b', name: 'GPT-OSS 20B · Cloudflare' }] as const;
+/** Where the default ends when no OpenRouter model answers. Runs on the site's Cloudflare account within a daily limit. */
+export const DEFAULT_WORKERS_AI_MODEL = '@cf/openai/gpt-oss-20b';
 
-/** Every model a visitor can pick without a key. */
-export const SITE_MODELS = [...FREE_MODELS, ...WORKERS_AI_MODELS] as const;
+export type SiteProvider = 'openrouter' | 'workers-ai';
+
+export interface SiteModel {
+  id: string;
+  name: string;
+}
+
+/** What GET /api/ai-models answers per provider. With `error` (the provider's own words) there are no models. */
+export interface SiteModelList {
+  provider: SiteProvider;
+  models: SiteModel[];
+  error?: string;
+}
 
 /** The user's pick for one request. No pick = the default failover list. */
 export interface AiPick {
@@ -24,8 +34,17 @@ export interface AiPick {
   apiKey?: string;
 }
 
-/** Why a picked model gave no answer. `site` = the site's own key was refused, nothing the user can check. */
-export type AiPickErrorCode = 'site' | 'key' | 'credit' | 'model' | 'busy' | 'failed';
+/**
+ * Why a picked model gave no answer. `site` = the site's own key was refused, nothing the user can check.
+ * `list` = the provider's model list could not be read, so the pick could not be checked.
+ */
+export type AiPickErrorCode = 'site' | 'key' | 'credit' | 'model' | 'busy' | 'list' | 'failed';
+
+/** Why there is no AI answer. `message` = the provider's own words, without any key; missing when the provider said nothing. */
+export interface AiFailure {
+  code: AiPickErrorCode;
+  message?: string;
+}
 
 export const AI_KEY_HEADER = 'x-openrouter-key';
 
@@ -36,25 +55,15 @@ const API_KEY = /^[\x21-\x7e]{8,256}$/;
 
 export const isModelId = (id: string) => MODEL_ID.test(id);
 export const isApiKey = (key: string) => API_KEY.test(key);
-export const isFreeModel = (id: string) => SITE_MODELS.some((m) => m.id === id);
-export const isWorkersAiModel = (id: string) => WORKERS_AI_MODELS.some((m) => m.id === id);
+export const isWorkersAiModel = (id: string) => /^@cf\/[\w.-]{1,60}\/[\w.:-]{1,100}$/.test(id);
+/** OpenRouter charges nothing for a `:free` id. A zero token price alone is not enough: some of those bill per request. */
+export const isFreeId = (id: string) => isModelId(id) && id.endsWith(':free');
+/** An id that may run without the user's key, once the provider's live list has it. */
+export const isSiteModelId = (id: string) => isFreeId(id) || isWorkersAiModel(id);
 
 /** Can this request reach a model at all? A picked OpenRouter model needs a key; the default can end on Workers AI. */
 export const canAnswer = (pick: AiPick | undefined, siteKey: string | undefined) =>
   Boolean(!pick || pick.apiKey || siteKey || isWorkersAiModel(pick.model));
-
-/**
- * Read the pick from a request. `undefined` = default, `null` = not allowed:
- * without a key only the free list may run, so nobody can spend the site's key
- * on a paid model.
- */
-export function readAiPick(req: { url: string; headers: Headers }): AiPick | undefined | null {
-  const model = new URL(req.url).searchParams.get('model')?.trim();
-  if (!model) return undefined;
-  const apiKey = req.headers.get(AI_KEY_HEADER)?.trim();
-  if (!apiKey) return isFreeModel(model) ? { model } : null;
-  return isModelId(model) && isApiKey(apiKey) ? { model, apiKey } : null;
-}
 
 /** Cache-key suffix: one entry per picked model; the default keeps its own entry. */
 export const pickCacheSuffix = (pick?: AiPick) => (pick ? `:model=${pick.model}` : '');

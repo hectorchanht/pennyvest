@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
 import { getStrategyInsights } from '@/lib/data/insights';
-import { readAiPick } from '@/lib/ai/models';
-import { AiPickError } from '@/lib/ai/openrouter';
+import { AiPickError, aiFailureResponse } from '@/lib/ai/errors';
+import { readAiPick } from '@/lib/ai/site-models';
 
 export async function GET(
   req: NextRequest,
@@ -17,15 +17,15 @@ export async function GET(
     }
 
     const locale = new URL(req.url).searchParams.get('locale') === 'zh-HK' ? 'zh-HK' : 'en';
-    const pick = readAiPick(req);
+    const pick = await readAiPick(req);
     if (pick === null) return Response.json({ error: 'Model not allowed', code: 'model' }, { status: 400 });
     const result = await getStrategyInsights(strategy, locale, pick);
 
     return Response.json({ ...result, model: pick?.model });
   } catch (error) {
     if (error instanceof AiPickError) {
-      console.error('[api/insights] no AI answer:', error.code);
-      return Response.json({ error: 'No AI model answered', code: error.code }, { status: 502 });
+      console.error('[api/insights] no AI answer:', error.message);
+      return aiFailureResponse(error);
     }
     console.error('[api/insights]', error);
     return Response.json(

@@ -149,7 +149,6 @@
   "aiModel": {
     "label": "AI 模型",
     "auto": "自動（免費模型）",
-    "free": "{name}（免費）",
     "own": "自選 OpenRouter 模型",
     "answering": "等待模型回覆",
     "retry": "再試",
@@ -160,12 +159,23 @@
     "keyNote": "Key 只存於此瀏覽器，並只隨你的 AI 請求傳送；PennyVest 不會儲存。費用由你的 OpenRouter 帳戶支付。",
     "use": "使用此模型",
     "forget": "移除 key",
+    "search": "搜尋模型",
+    "noMatch": "沒有符合的模型",
+    "listLoading": "正在載入模型",
+    "listFailed": "{provider} 未能提供模型列表：",
+    "listRetry": "重新載入模型",
+    "reported": "回報原因：{message}",
+    "providers": {
+      "openrouter": "OpenRouter 免費模型",
+      "workers-ai": "Cloudflare 免費模型"
+    },
     "errors": {
       "site": "PennyVest 暫時未能連接免費 OpenRouter 模型。可改選 Cloudflare 模型，或使用自選 OpenRouter 模型。",
       "key": "OpenRouter 不接受此 key，請檢查後再試。",
       "credit": "你的 OpenRouter 帳戶餘額不足，請增值或改選其他模型。",
-      "model": "OpenRouter 沒有此模型，請改選其他模型。",
+      "model": "此模型未能提供，請改選其他模型。",
       "busy": "此模型已達用量上限，請稍後再試或改選其他模型。",
+      "list": "未能讀取模型列表，此模型暫時無法使用。請再試或改選其他模型。",
       "failed": "模型未能提供可用答案，請再試或改選其他模型。"
     }
   },

@@ -1,33 +1,52 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { RotateCcw } from 'lucide-react';
 import { Button, Selector, Spinner, TextInput } from '@astryxdesign/core';
 import AstryxScope from '@/components/astryx/AstryxScope';
-import { SITE_MODELS, isApiKey, isModelId, type AiPickErrorCode } from '@/lib/ai/models';
+import { isApiKey, isModelId, type AiPickErrorCode, type SiteProvider } from '@/lib/ai/models';
 import { parseSettings, saveAiSettings, useStoredAiSettings, type AiSettings } from '@/lib/ai/pick-store';
 import type { AiAnswerStatus } from '@/lib/ai/use-ai-answer';
+import { isDropped, useSiteModels } from '@/lib/ai/use-site-models';
+
+const PROVIDER_NAMES: Record<SiteProvider, string> = { openrouter: 'OpenRouter', 'workers-ai': 'Cloudflare' };
 
 /**
  * Picks the model behind the AI answer it sits next to. The pick is shared by
- * every AI answer in the app and kept in this browser.
+ * every AI answer in the app and kept in this browser. The models on offer are
+ * what each provider lists now.
  */
 export default function AiModelPicker({
   status,
   code,
+  detail,
   onRetry,
 }: {
   status: AiAnswerStatus;
   code: AiPickErrorCode | null;
+  /** The provider's own words. */
+  detail: string | null;
   onRetry: () => void;
 }) {
   const t = useTranslations('aiModel');
   const stored = useStoredAiSettings();
   const settings = parseSettings(stored);
+  const { lists, loading: listLoading, error: listError, retry: retryLists } = useSiteModels();
   const [formOpen, setFormOpen] = useState(false);
   const showForm = formOpen || settings.mode === 'own';
   const value = showForm ? 'own' : settings.mode === 'free' ? settings.free : 'auto';
+
+  // A saved pick the provider has retired goes back to the default.
+  const dropped = settings.mode === 'free' && isDropped(settings.free, lists);
+  useEffect(() => {
+    if (dropped) saveAiSettings({ ...parseSettings(stored), mode: 'auto' });
+  }, [dropped, stored]);
+
+  const listed = lists.some((l) => l.models.some((m) => m.id === settings.free));
+  const failedLists = listError
+    ? [{ name: 'PennyVest', error: listError }]
+    : lists.flatMap((l) => (l.error ? [{ name: PROVIDER_NAMES[l.provider], error: l.error }] : []));
 
   function choose(next: string) {
     if (next === 'own') {
@@ -49,10 +68,24 @@ export default function AiModelPicker({
             size="sm"
             value={value}
             onChange={choose}
+            hasSearch
+            searchPlaceholder={t('search')}
+            emptySearchText={t('noMatch')}
             options={[
               { value: 'auto', label: t('auto') },
-              ...SITE_MODELS.map((m) => ({ value: m.id as string, label: t('free', { name: m.name }) })),
               { value: 'own', label: t('own') },
+              // Shown while the list loads or when it failed: the pick is still the one in use.
+              ...(value === settings.free && !listed ? [{ value, label: value }] : []),
+              ...(listLoading && lists.length === 0
+                ? [{ value: '', label: t('listLoading'), disabled: true, icon: <Spinner size="sm" aria-hidden /> }]
+                : []),
+              ...lists
+                .filter((l) => l.models.length > 0)
+                .map((l) => ({
+                  type: 'section' as const,
+                  title: t(`providers.${l.provider}`),
+                  options: l.models.map((m) => ({ value: m.id, label: m.name })),
+                })),
             ]}
           />
         </AstryxScope>
@@ -60,6 +93,11 @@ export default function AiModelPicker({
           {status === 'loading' && (
             <AstryxScope>
               <Spinner size="sm" aria-label={t('answering')} />
+            </AstryxScope>
+          )}
+          {status !== 'loading' && listLoading && (
+            <AstryxScope>
+              <Spinner size="sm" aria-label={t('listLoading')} />
             </AstryxScope>
           )}
           {status === 'error' && (
@@ -78,6 +116,29 @@ export default function AiModelPicker({
           )}
         </div>
       </div>
+      {status === 'error' && detail && (
+        <p className="max-w-prose text-xs leading-relaxed text-text-secondary [overflow-wrap:anywhere]">
+          {t('reported', { message: detail })}
+        </p>
+      )}
+      {!listLoading && failedLists.length > 0 && (
+        <div role="alert" className="max-w-prose space-y-1 text-xs leading-relaxed text-text-secondary">
+          {failedLists.map((list) => (
+            <p key={list.name} className="[overflow-wrap:anywhere]">
+              {t('listFailed', { provider: list.name })} {list.error}
+            </p>
+          ))}
+          <AstryxScope className="-ml-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              label={t('listRetry')}
+              icon={<RotateCcw className="size-3.5" />}
+              onClick={retryLists}
+            />
+          </AstryxScope>
+        </div>
+      )}
       {showForm && (
         <OwnModelForm
           key={stored}

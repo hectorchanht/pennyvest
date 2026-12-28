@@ -1,14 +1,19 @@
 import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { sql } from '@/lib/db';
+import { AiPickError } from './errors';
+import { DEFAULT_WORKERS_AI_MODEL } from './models';
 import type { AiArgs } from './openrouter';
+import { liveModels } from './site-models';
+import { MAX_TOKENS } from './workers-ai-price';
 
 // Cloudflare Workers AI, through the Worker's own `AI` binding: no API key.
 
 /**
  * Calls per UTC day, all visitors together. One call costs at most ~125
  * neurons (gpt-oss-20b, MAX_TOKENS out), so a full day stays near 5,000 of the
- * 10,000 free ones the Cloudflare account shares between its apps.
+ * 10,000 free ones the Cloudflare account shares between its apps. A dearer
+ * model counts as several calls (workers-ai-price.ts).
  */
 export const WORKERS_AI_DAILY_CALLS = 40;
 /**
@@ -17,32 +22,30 @@ export const WORKERS_AI_DAILY_CALLS = 40;
  * call for each zh-HK answer that came back in English.
  */
 export const WORKERS_AI_SHARED_CALLS = 28;
-/** Includes the model's reasoning tokens, so callers' smaller limits do not apply. Has to fit five news analyses. */
-const MAX_TOKENS = 3000;
 
-/** Today's calls are used up. */
-export class WorkersAiBudgetError extends Error {
-  constructor() {
-    super('Workers AI daily call limit reached');
-    this.name = 'WorkersAiBudgetError';
-  }
+/** What one answer of `model` takes from the limit. Not known = everything, except for the default. */
+async function callsFor(model: string, limit: number): Promise<number> {
+  const listed = await liveModels('workers-ai').catch(() => []);
+  return listed.find((m) => m.id === model)?.calls ?? (model === DEFAULT_WORKERS_AI_MODEL ? 1 : limit);
 }
 
 /**
- * Count this call. Throws when `limit` is reached (a refused call is not
- * counted), or when the count cannot be read: no count, no call.
+ * Count `calls`. Throws `busy` when they do not fit in `limit` any more (a
+ * refused call is not counted), and also when the count cannot be read: no
+ * count, no call.
  */
-async function takeCall(limit: number): Promise<void> {
+async function takeCalls(calls: number, limit: number): Promise<void> {
+  if (calls > limit) throw new AiPickError('busy');
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
   const rows = await sql`
     INSERT INTO data_cache (key, data, cached_at, expires_at)
-    VALUES (${`budget:workers-ai:${day}`}, '1'::jsonb, ${now}, ${now + 2 * 86_400_000})
-    ON CONFLICT (key) DO UPDATE SET data = to_jsonb((data_cache.data)::int + 1)
-    WHERE (data_cache.data)::int < ${limit}
+    VALUES (${`budget:workers-ai:${day}`}, ${String(calls)}::jsonb, ${now}, ${now + 2 * 86_400_000})
+    ON CONFLICT (key) DO UPDATE SET data = to_jsonb((data_cache.data)::int + ${calls}::int)
+    WHERE (data_cache.data)::int + ${calls}::int <= ${limit}
     RETURNING data
   `;
-  if (rows.length === 0) throw new WorkersAiBudgetError();
+  if (rows.length === 0) throw new AiPickError('busy');
 }
 
 /** The answer text. Workers AI models reply as `response`, chat completions or Responses output. */
@@ -61,6 +64,14 @@ export function answerText(out: unknown): string {
   return typeof text === 'string' ? text.trim() : JSON.stringify(text);
 }
 
+/** The binding's error, e.g. "5018: This account is not allowed to access this model". It holds no key. */
+function workersAiError(e: unknown): AiPickError {
+  const message = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim().slice(0, 300);
+  const code = /\b(4003|5007|5018)\b/.test(message) ? 'model' : /\b(3036|3040|429)\b/.test(message) ? 'busy' : 'failed';
+  return new AiPickError(code, message || undefined);
+}
+
+/** @throws AiPickError: `busy` without detail = our own daily limit; otherwise the detail is Cloudflare's. */
 export async function generateWithWorkersAi(
   model: string,
   args: AiArgs,
@@ -76,13 +87,14 @@ export async function generateWithWorkersAi(
     system += `\nReturn ONLY a JSON object, no code fences, matching this JSON schema: ${JSON.stringify(format.schema)}`;
   }
 
-  await takeCall(dailyLimit);
-  const text = answerText(
-    await AI.run(model, {
-      messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: args.prompt }],
-      max_tokens: MAX_TOKENS,
-    })
-  );
+  await takeCalls(await callsFor(model, dailyLimit), dailyLimit);
+  const answer = await AI.run(model, {
+    messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: args.prompt }],
+    max_tokens: MAX_TOKENS,
+  }).catch((e: unknown) => {
+    throw workersAiError(e);
+  });
+  const text = answerText(answer);
   if (!text) throw new Error('empty answer');
   if (!args.output) return { text, output: text };
 

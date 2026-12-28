@@ -2,8 +2,8 @@ import type { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
 import { getNewsForStrategy } from '@/lib/data/news';
 import { analyzeNews } from '@/lib/ai/analyzer';
-import { readAiPick } from '@/lib/ai/models';
-import { AiPickError } from '@/lib/ai/openrouter';
+import { AiPickError, aiFailureResponse } from '@/lib/ai/errors';
+import { readAiPick } from '@/lib/ai/site-models';
 import type { NewsImpact } from '@/types/news';
 
 // AI calls can take a while on free-tier models; results are cached per
@@ -22,7 +22,7 @@ export async function GET(
       return Response.json({ error: 'Strategy not found' }, { status: 404 });
     }
 
-    const pick = readAiPick(req);
+    const pick = await readAiPick(req);
     if (pick === null) return Response.json({ error: 'Model not allowed', code: 'model' }, { status: 400 });
 
     const locale = req.nextUrl.searchParams.get('locale') === 'zh-HK' ? 'zh-HK' : 'en';
@@ -45,13 +45,13 @@ export async function GET(
     for (const [id, { impact, reasoning }] of Object.entries(analyses)) impacts[id] = { impact, reasoning };
 
     // One article failing leaves its badge out; failing on all of them is an error to show.
-    if (failed && Object.keys(impacts).length === 0) throw new AiPickError(failed);
+    if (failed && Object.keys(impacts).length === 0) throw new AiPickError(failed.code, failed.message);
 
     return Response.json({ impacts, cachedAt: Date.now(), model: pick?.model });
   } catch (error) {
     if (error instanceof AiPickError) {
-      console.error('[api/news/impact] no AI answer:', error.code);
-      return Response.json({ error: 'No AI model answered', code: error.code }, { status: 502 });
+      console.error('[api/news/impact] no AI answer:', error.message);
+      return aiFailureResponse(error);
     }
     console.error('[api/news/impact]', error);
     return Response.json(
