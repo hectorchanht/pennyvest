@@ -61,7 +61,7 @@ jobs:
       # Live gate: every custom domain answers from Cloudflare (not Vercel) — fails the run if broken.
       - name: Live check custom domains
         run: |
-          for h in pennyvest.space; do  # + pennyvest.dawnstudio.app at cutover
+          for h in pennyvest.space pennyvest.dawnstudio.app; do
             for i in 1 2 3 4 5 6; do
               hdr=$(curl -sSI "https://$h/" || true)
               if echo "$hdr" | grep -qi '^server: cloudflare' && ! echo "$hdr" | grep -qi '^x-vercel-id'; then echo "$h OK (cloudflare)"; continue 2; fi

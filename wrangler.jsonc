@@ -14,9 +14,9 @@
   // variables that aren't declared in this file (secrets survive).
   // Custom domains (Vercel exit, 2026-12-21).
   "routes": [
-    { "pattern": "pennyvest.space", "custom_domain": true }
-    // pennyvest.dawnstudio.app joins here once its Vercel CNAME is gone: this repo's CF token has no
-    // dawnstudio.app zone access (403), so run dawn-studio cf-dns.yml free-vercel with a DNS-capable token first.
+    { "pattern": "pennyvest.space", "custom_domain": true },
+    // Moved off its Vercel CNAME on 2026-12-28. A host missing here is detached on the next deploy.
+    { "pattern": "pennyvest.dawnstudio.app", "custom_domain": true }
   ],
   // Workers AI for the "GPT-OSS 20B · Cloudflare" pick; daily call limit in src/lib/ai/workers-ai.ts.
   "ai": { "binding": "AI" },
