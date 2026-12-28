@@ -20,6 +20,9 @@ dependencies:
   '@dawn-studio/auth':
     specifier: ^0.2.0
     version: 0.2.1
+  '@dawn-studio/zh-convert':
+    specifier: github:hectorchanht/dawn-zh-convert#v0.8.2
+    version: github.com/hectorchanht/dawn-zh-convert/cbfde68cf39270924f56d1630bdbf02935f54ff5
   '@neondatabase/serverless':
     specifier: ^1.0.2
     version: 1.0.2
@@ -7037,6 +7040,10 @@ packages:
     resolution: {integrity: sha512-zdxgIEddhfsyCaWpJ2SdXEP8ZMrKJ6+5jl4OupODcywU0IhRk6gdXuVGcPICyfx2H97hVK7xmJtRLPjkxAX8Vw==}
     dev: false
 
+  /fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
+    dev: false
+
   /figures@6.1.0:
     resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
     engines: {node: '>=18'}
@@ -8723,6 +8730,10 @@ packages:
       wsl-utils: 0.3.1
     dev: false
 
+  /opencc-js@1.4.2:
+    resolution: {integrity: sha512-EdcspgdROiCCZDM+jZR6Pa670xW+EW2QhctPBQ8gRjg6lrx4IHEl+2s+kt5izk/TkxVRgdWuFgaGkaEdIUfdaw==}
+    dev: false
+
   /optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
@@ -10018,6 +10029,15 @@ packages:
     resolution: {integrity: sha512-o5sSPKEkg/DIQNmH43V0/uerLrpzVedkUh8tGNvaeXpfpuwjKenlSox/2O/BTlZUtEe+JG7s5YhEz608PlAHRA==}
     engines: {node: '>=0.6'}
 
+  /tongwen-core@4.1.1:
+    resolution: {integrity: sha512-Ce1BuzYtjEEp9AEgWxAZQVnJTTxjlyqqhGaYfyVglcz923Tm288ZNk9ImEmAn8s3B/gk/rM0S5x18b9Vwi9vSg==}
+    dev: false
+
+  /tongwen-dict@1.0.2:
+    resolution: {integrity: sha512-FV+I6vcsBxDe/luUMu81UQF8jva6oa1sszLrm7DcOawjsRmWXJgdFh30ru3qkY1nSr6FPoKvH8tk7wQcaK/jew==}
+    engines: {node: '>=16.0.0'}
+    dev: false
+
   /tough-cookie-file-store@2.0.3:
     resolution: {integrity: sha512-sMpZVcmFf6EYFHFFl+SYH4W1/OnXBYMGDsv2IlbQ2caHyFElW/UR/gpj/KYU1JwmP4dE9xqwv2+vWcmlXHojSw==}
     engines: {node: '>=6'}
@@ -10819,3 +10839,17 @@ packages:
   /zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
     dev: true
+
+  github.com/hectorchanht/dawn-zh-convert/cbfde68cf39270924f56d1630bdbf02935f54ff5:
+    resolution: {tarball: https://codeload.github.com/hectorchanht/dawn-zh-convert/tar.gz/cbfde68cf39270924f56d1630bdbf02935f54ff5}
+    name: '@dawn-studio/zh-convert'
+    version: 0.8.2
+    hasBin: true
+    prepare: true
+    requiresBuild: true
+    dependencies:
+      fflate: 0.8.4
+      opencc-js: 1.4.2
+      tongwen-core: 4.1.1
+      tongwen-dict: 1.0.2
+    dev: false

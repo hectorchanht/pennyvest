@@ -4,6 +4,7 @@ import { WORKERS_AI_DAILY_CALLS } from '@/lib/ai/workers-ai';
 import { canAnswer, pickCacheSuffix, type AiPick, type AiPickErrorCode } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { TTL, withCache } from './cache';
+import { lockAiAnswer } from '@/lib/ai/script-lock';
 import { getRecommendations } from './recommendations';
 import { getPricesForStrategy } from './yahoo-finance';
 import { getCryptoPrices } from './coingecko';
@@ -117,5 +118,5 @@ export async function getStrategyInsights(
   );
   // null: a failure cached before the reason was kept.
   if (!data || 'failed' in data) throw new AiPickError(data?.failed ?? 'failed');
-  return { data, cachedAt };
+  return { data: await lockAiAnswer(data, locale), cachedAt };
 }

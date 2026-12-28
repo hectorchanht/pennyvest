@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { aiErrorCode, generateAiText } from './openrouter';
 import { canAnswer, pickCacheSuffix, type AiPick, type AiPickErrorCode } from './models';
 import { buildSystemPrompt, buildAnalysisPrompt } from './prompts';
+import { lockAiAnswer } from './script-lock';
 import { withCacheMany, TTL } from '@/lib/data/cache';
 
 export interface NewsAnalysis {
@@ -101,5 +102,5 @@ export async function analyzeNews(
     if (isAnalysis(entry)) analyses[id] = entry;
     else failed ??= entry?.failed ?? 'failed';
   }
-  return { analyses, failed };
+  return { analyses: await lockAiAnswer(analyses, locale), failed };
 }
