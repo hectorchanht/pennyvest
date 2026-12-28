@@ -40,6 +40,38 @@ export interface StrategyInsights {
   portfolioNotes: PortfolioNotesData;
 }
 
+/** Reads the JSON out of an answer. Throws when it is not usable. */
+function parseInsights(text: string): StrategyInsights {
+  // Parse JSON from response — handle potential markdown fences
+  let jsonStr = text.trim();
+  if (jsonStr.startsWith('```')) {
+    jsonStr = jsonStr.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
+  }
+  // Strip <think> tags if present (Qwen sometimes adds these)
+  jsonStr = jsonStr.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+
+  const parsed = JSON.parse(jsonStr) as StrategyInsights;
+
+  // Validate structure
+  if (!parsed.opportunities || !parsed.portfolioNotes) {
+    console.error('[insights] Invalid AI response structure');
+    throw new AiPickError('failed');
+  }
+  return parsed;
+}
+
+/** Do most of the sentences a reader sees hold Chinese? One Chinese title does not make an English answer readable. */
+function isChinese({ opportunities, portfolioNotes: n }: StrategyInsights): boolean {
+  const sentences = [
+    ...opportunities.flatMap((o) => [o.title, o.description, o.logic]),
+    n.description,
+    n.riskNote,
+    n.cashNote,
+    ...(n.holdingAdjustments ?? []).map((a) => a.reasoning),
+  ].filter(Boolean);
+  return sentences.filter((s) => /\p{Script=Han}/u.test(s)).length * 2 > sentences.length;
+}
+
 /** No answer throws AiPickError. The default's failure is remembered for 5 minutes, a pick's not at all. */
 export async function getStrategyInsights(
   strategy: Strategy,
@@ -48,8 +80,8 @@ export async function getStrategyInsights(
 ): Promise<{ data: StrategyInsights; cachedAt: number }> {
   if (!canAnswer(pick, process.env.OPENROUTER_API_KEY)) throw new AiPickError('failed');
   const { data, cachedAt } = await withCache<StrategyInsights | { failed: AiPickErrorCode } | null>(
-    // v4: v3 entries can hold the old "AI unavailable" fallback text.
-    `insights:v4:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
+    // v5: v4 entries can hold English under zh-HK.
+    `insights:v5:${strategy.slug}:${locale}${pickCacheSuffix(pick)}`,
     (answer) => (answer && !('failed' in answer) ? 86400 : TTL.aiFailure), // 24 hours
     async () => {
       try {
@@ -89,25 +121,15 @@ export async function getStrategyInsights(
           locale,
         });
 
-        const { text } = await generateAiText({ prompt }, pick, WORKERS_AI_DAILY_CALLS);
+        const ask = async (p: string) =>
+          parseInsights((await generateAiText({ prompt: p }, pick, WORKERS_AI_DAILY_CALLS)).text);
 
-        // Parse JSON from response — handle potential markdown fences
-        let jsonStr = text.trim();
-        if (jsonStr.startsWith('```')) {
-          jsonStr = jsonStr.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
-        }
-        // Strip <think> tags if present (Qwen sometimes adds these)
-        jsonStr = jsonStr.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-
-        const parsed = JSON.parse(jsonStr) as StrategyInsights;
-
-        // Validate structure
-        if (!parsed.opportunities || !parsed.portfolioNotes) {
-          console.error('[insights] Invalid AI response structure');
-          throw new AiPickError('failed');
-        }
-
-        return parsed;
+        const answer = await ask(prompt);
+        if (locale !== 'zh-HK' || isChinese(answer)) return answer;
+        console.warn('[insights] English answer for zh-HK, asking once more');
+        const second = await ask(`${prompt}\n上一次回答用了英文，不獲接納。請以繁體中文重寫所有文字欄位。`);
+        if (isChinese(second)) return second;
+        throw new AiPickError('failed');
       } catch (e) {
         const failed = aiErrorCode(e);
         if (pick) throw new AiPickError(failed);

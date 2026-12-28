@@ -355,6 +355,41 @@ describe('/api/insights/[slug]', () => {
     expect(h.generate).toHaveBeenCalledTimes(1);
   });
 
+  describe('zh-HK', () => {
+    const ZH = {
+      opportunities: [{ title: '加碼 KO', description: '現金流穩定。', logic: '分析員普遍看好。', horizon: '6-12 個月' }],
+      portfolioNotes: { actionSummary: '持有核心', description: '觀望為主。', holdingAdjustments: [{ ticker: 'KO', action: 'hold', reasoning: '走勢平穩。' }], riskNote: '注意利率風險。', cashNote: '保留現金。' },
+    };
+    // One Chinese title does not make an English answer readable.
+    const MOSTLY_ENGLISH = { ...GOOD, opportunities: [{ title: '加碼 KO', description: 'Steady cash flow.', logic: 'Analysts are bullish.' }] };
+
+    it.each([['English', GOOD], ['mostly English', MOSTLY_ENGLISH]])('%s answer → asked again, and only the Chinese one is cached', async (_name, first) => {
+      h.generate.mockResolvedValueOnce({ text: JSON.stringify(first) }).mockResolvedValueOnce({ text: JSON.stringify(ZH) });
+      expect(await call('zh-HK')).toEqual(ZH);
+      expect(await call('zh-HK')).toEqual(ZH);
+      expect(h.generate).toHaveBeenCalledTimes(2);
+    });
+
+    it('English twice → an error after one retry, no English in the cache, asked again after 5 minutes', async () => {
+      reply(JSON.stringify(GOOD));
+      const res = await get('zh-HK');
+      expect([res.status, (await res.json()).code]).toEqual([502, 'failed']);
+      expect(h.generate).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify([...db.cache.entries()])).not.toContain('actionSummary');
+      reply(JSON.stringify(ZH));
+      vi.setSystemTime(T0 + 301_000);
+      expect(await call('zh-HK')).toEqual(ZH);
+    });
+
+    it('a Chinese answer costs one call, and the prompt ends with the language, naming the fields', async () => {
+      reply(JSON.stringify(ZH));
+      await call('zh-HK');
+      expect(h.generate).toHaveBeenCalledTimes(1);
+      const last = h.generate.mock.calls[0]![0].prompt.split('\n').at(-1);
+      for (const word of ['繁體中文', 'title', 'reasoning', 'riskNote']) expect(last).toContain(word);
+    });
+  });
+
   it.fails('BUG: the prompt lists a holding whose price is flat on the day', () => {
     const prompt = buildInsightsPrompt({
       strategyName: 'x', strategySlug: 'x', recommendations: {}, newsHeadlines: [], cumulativeReturnPct: 0, locale: 'en',

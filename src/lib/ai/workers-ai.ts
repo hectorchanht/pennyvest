@@ -12,10 +12,11 @@ import type { AiArgs } from './openrouter';
  */
 export const WORKERS_AI_DAILY_CALLS = 40;
 /**
- * What everything except the default insights may use of it. The 10 calls above
- * it cover the default insights once a day (4 funds, 2 languages) and 2 retries.
+ * What everything except the default insights may use of it. The 12 calls above
+ * it cover the default insights once a day (4 funds, 2 languages), with a second
+ * call for each zh-HK answer that came back in English.
  */
-export const WORKERS_AI_SHARED_CALLS = 30;
+export const WORKERS_AI_SHARED_CALLS = 28;
 /** Includes the model's reasoning tokens, so callers' smaller limits do not apply. Has to fit five news analyses. */
 const MAX_TOKENS = 3000;
 

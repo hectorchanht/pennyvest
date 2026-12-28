@@ -11,6 +11,15 @@ interface InsightsContext {
   locale: string;
 }
 
+/**
+ * Said last and field by field: said once above the English JSON example, the
+ * model copies the example's language instead.
+ */
+const languageRule = (locale: string) =>
+  locale === 'zh-HK'
+    ? '所有文字欄位必須以繁體中文（香港）書寫：title、description、horizon（例如「6-12 個月」）、logic、catalysts、risks、actionSummary、reasoning、riskNote、cashNote。以上 JSON 範例的英文只說明結構，不可照用。JSON 欄位名稱、ticker 及 action（hold、add、reduce）維持英文；公司名稱可保留英文。'
+    : 'Write every text field in English.';
+
 export function buildInsightsPrompt(ctx: InsightsContext): string {
   const lang = ctx.locale === 'zh-HK' ? 'Traditional Chinese (Hong Kong style)' : 'English';
 
@@ -74,5 +83,7 @@ RULES:
 - Base recommendations on the analyst consensus data and recent price movements
 - Be specific about tickers and price levels
 - Do NOT invent price figures — use the provided data
-- Return ONLY the JSON object, nothing else`;
+- Return ONLY the JSON object, nothing else
+
+${languageRule(ctx.locale)}`;
 }
