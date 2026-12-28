@@ -2,7 +2,7 @@
 // from an empty database and from the pv_auth_users table as it was before deleted_at.
 import { PGlite } from '@electric-sql/pglite';
 import { defineAuth, getSessionUser, issueSessionForEmail } from '@dawn-studio/auth';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GET as health } from '@/app/api/health/route';
 import { createNeonStore } from '@/lib/auth/store';
 
@@ -12,6 +12,8 @@ vi.mock('@/lib/db', () => ({
 }));
 
 const OLD_USERS = 'CREATE TABLE pv_auth_users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE)';
+const OLD_SESSIONS =
+  'CREATE TABLE pv_auth_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES pv_auth_users(id), expires_at BIGINT NOT NULL)';
 const LEGACY = `CREATE SCHEMA neon_auth;
   CREATE TABLE neon_auth.users (id TEXT PRIMARY KEY, email TEXT);
   INSERT INTO neon_auth.users VALUES ('legacy-1', 'a@t.test')`;
@@ -88,14 +90,46 @@ describe('soft delete: accounts from before the migration', () => {
   });
 });
 
+describe('sliding sessions (dawn-auth 0.5.0)', () => {
+  const T0 = Date.UTC(2027, 0, 1);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a session from before the column slides on use, up to 180 days from sign-in', async () => {
+    vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+    const token = 'a'.repeat(64);
+    const store = await open(
+      OLD_USERS,
+      OLD_SESSIONS,
+      `INSERT INTO pv_auth_users VALUES ('u1', 'a@t.test');
+       INSERT INTO pv_auth_sessions VALUES (encode(sha256('session:${token}'), 'hex'), 'u1', ${T0 + 30 * DAY})`,
+    );
+    const at = (day: number) => {
+      vi.setSystemTime(T0 + day * DAY);
+      return getSessionUser(store, cfg, bearer(token));
+    };
+    for (const day of [20, 45, 70, 95, 120, 145, 170, 179]) expect(await at(day), `day ${day}`).toMatchObject({ id: 'u1' });
+    expect(await at(180)).toBeNull();
+  });
+
+  it('an unused session ends on day 30', async () => {
+    vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+    const store = await open();
+    const { token } = await issueSessionForEmail(store, 'a@t.test', cfg.sessionTtlMs);
+    vi.setSystemTime(T0 + 30 * DAY);
+    expect(await getSessionUser(store, cfg, bearer(token))).toBeNull();
+  });
+});
+
 describe('/api/health, the deploy gate', () => {
   // In this order: the app-wide store runs its schema once per process, on first use.
   it('migrates an old database and reports the column; 503 when it is missing or unreachable', async () => {
-    await open(OLD_USERS);
+    await open(OLD_USERS, OLD_SESSIONS);
     live.query = async (t: string, p: unknown[]) => (await pg.query(t, p)).rows;
     const up = await health();
     expect(up.status).toBe(200);
-    expect(await up.text()).toBe('{"ok":true,"pv_auth_users":{"deleted_at":"bigint"}}');
+    expect(await up.text()).toBe('{"ok":true,"pv_auth_users":{"deleted_at":"bigint"},"pv_auth_sessions":{"created_at":"bigint"}}');
 
     await pg.exec('ALTER TABLE pv_auth_users DROP COLUMN deleted_at');
     expect((await health()).status).toBe(503);
@@ -104,6 +138,6 @@ describe('/api/health, the deploy gate', () => {
     };
     const down = await health();
     expect(down.status).toBe(503);
-    expect(await down.json()).toEqual({ ok: false, pv_auth_users: { deleted_at: null } });
+    expect(await down.json()).toEqual({ ok: false, pv_auth_users: { deleted_at: null }, pv_auth_sessions: { created_at: null } });
   });
 });

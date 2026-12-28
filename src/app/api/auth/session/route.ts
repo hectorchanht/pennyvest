@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserFromRequest } from '@/lib/auth/server';
+import { getSessionFromRequest } from '@/lib/auth/server';
 
-// GET /api/auth/session — the boot probe: { user } or { user: null }.
+// GET /api/auth/session — the boot probe: { user } or { user: null }. It renews the
+// browser's cookie, so an active user is not signed out when the first one runs out.
 export async function GET(request: Request) {
-  const user = await getSessionUserFromRequest(request);
-  return NextResponse.json({ user });
+  const session = await getSessionFromRequest(request);
+  return NextResponse.json(
+    { user: session?.user ?? null },
+    { headers: session?.setCookie ? { 'Set-Cookie': session.setCookie } : {} },
+  );
 }

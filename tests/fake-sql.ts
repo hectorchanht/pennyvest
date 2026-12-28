@@ -38,7 +38,7 @@ export function createFakeDb(): FakeDb {
     const p = params as unknown[];
 
     if (text.startsWith('CREATE TABLE') || text.startsWith('CREATE INDEX')) return [];
-    if (text.startsWith('ALTER TABLE pv_auth_users ADD COLUMN IF NOT EXISTS')) return [];
+    if (/^ALTER TABLE pv_auth_(users|sessions) ADD COLUMN IF NOT EXISTS/.test(text)) return [];
 
     // -- legacy adoption candidates --------------------------------------
     if (text.startsWith('SELECT id FROM neon_auth."user"')) {
@@ -108,8 +108,8 @@ export function createFakeDb(): FakeDb {
 
     // -- pv_auth_sessions ----------------------------------------------------
     if (text.startsWith('INSERT INTO pv_auth_sessions')) {
-      const [token_hash, user_id, expires_at] = p as [string, string, number];
-      sessions.set(token_hash, { token_hash, user_id, expires_at });
+      const [token_hash, user_id, expires_at, created_at] = p as [string, string, number, number];
+      sessions.set(token_hash, { token_hash, user_id, expires_at, created_at });
       return [];
     }
     if (text.startsWith('SELECT') && text.includes('FROM pv_auth_sessions')) {
@@ -117,7 +117,7 @@ export function createFakeDb(): FakeDb {
       const s = sessions.get(tokenHash);
       if (!s || Number(s['expires_at']) <= now) return [];
       const u = [...users.values()].find((r) => r['id'] === s['user_id']);
-      return u ? [{ id: u['id'], email: u['email'] }] : [];
+      return u ? [{ id: u['id'], email: u['email'], expires_at: s['expires_at'], created_at: s['created_at'] }] : [];
     }
     if (text.startsWith('DELETE FROM pv_auth_sessions')) {
       sessions.delete(String(p[0]));

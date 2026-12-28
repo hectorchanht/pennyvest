@@ -70,13 +70,13 @@ jobs:
             echo "::error::$h not served by the Worker"; echo "$hdr"; exit 1
           done
       # The app migrates its auth tables itself; /api/health makes it do so and reports
-      # the live column. Asked through the app: this job's database secret does not reach
+      # the live columns. Asked through the app: this job's database secret does not reach
       # the live database (run 52184821221).
       - name: Live check auth schema
         run: |
           for i in 1 2 3 4 5 6; do
             body=$(curl -sS https://pennyvest.space/api/health || true)
-            if [ "$body" = '{"ok":true,"pv_auth_users":{"deleted_at":"bigint"}}' ]; then echo "$body"; exit 0; fi
+            if [ "$body" = '{"ok":true,"pv_auth_users":{"deleted_at":"bigint"},"pv_auth_sessions":{"created_at":"bigint"}}' ]; then echo "$body"; exit 0; fi
             sleep 10
           done
           echo "::error::auth schema not live: $(echo "$body" | head -c 200)"; exit 1

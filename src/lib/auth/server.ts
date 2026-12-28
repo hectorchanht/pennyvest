@@ -4,7 +4,7 @@
 // Dawn standard: ONE email carrying a magic-link BUTTON and a 6-digit CODE —
 // two credentials for one intent (mutual burn, single-use, 15-minute life,
 // code dies after 5 wrong tries, 3 emails/email/10min). Sessions are the
-// lib's own 30-day httpOnly cookie, backed by Neon Postgres via the
+// lib's own httpOnly cookie (30 days, extended on use, at most 180), backed by Neon Postgres via the
 // AuthStore adapter in ./store.ts.
 //
 // The From is the app's OWN domain (standing rule). If pennyvest.space is
@@ -14,7 +14,9 @@
 
 import {
   defineAuth,
+  getSession,
   getSessionUser,
+  type CurrentSession,
   type AccountUser,
   type AuthConfig,
   type ResolvedAuthConfig,
@@ -42,6 +44,11 @@ if (mailSendingKey) {
 export const authConfig: ResolvedAuthConfig = defineAuth(baseConfig);
 
 export { authStore };
+
+/** The session with its renewed cookie, for the boot probe (/api/auth/session). */
+export async function getSessionFromRequest(request: Request): Promise<CurrentSession | null> {
+  return getSession(authStore, authConfig, request);
+}
 
 /** The signed-in user for this request (session cookie or bearer), or null. */
 export async function getSessionUserFromRequest(

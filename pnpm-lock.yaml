@@ -21,8 +21,8 @@ dependencies:
     specifier: ^0.1.0
     version: 0.1.0
   '@dawn-studio/auth':
-    specifier: ^0.2.0
-    version: 0.2.1
+    specifier: github:hectorchanht/dawn-auth#95a949cb531567e57317b4db787e24f244ca3957
+    version: github.com/hectorchanht/dawn-auth/95a949cb531567e57317b4db787e24f244ca3957
   '@dawn-studio/zh-convert':
     specifier: github:hectorchanht/dawn-zh-convert#v0.8.2
     version: github.com/hectorchanht/dawn-zh-convert/cbfde68cf39270924f56d1630bdbf02935f54ff5
@@ -1950,10 +1950,6 @@ packages:
 
   /@dawn-studio/astryx-theme@0.1.0:
     resolution: {integrity: sha512-RgzfkNUa/MNIjaSlVSp/aEEnQhyUEG4uo/9nmLnK+KSBK0BiIV0P8XBLtbQtcF3IlqTAnu2YL71z5cZ2OCagwA==}
-    dev: false
-
-  /@dawn-studio/auth@0.2.1:
-    resolution: {integrity: sha512-ZQOg+o8HGB9i5CXy9p6nWFBPFC5Nb+7SFDkJI/9d1wzpFNtT+R2WZZdP9pVlu3ZRuN1ioFKN89k6HnMiZMdUxg==}
     dev: false
 
   /@deno/shim-deno-test@0.5.0:
@@ -11061,6 +11057,14 @@ packages:
     resolution: {tarball: https://codeload.github.com/hectorchanht/dawn-ai-cache/tar.gz/351040923ea21de13eebd9daf5336455a764d4f9}
     name: '@dawn-studio/ai-cache'
     version: 0.7.0
+    requiresBuild: true
+    dev: false
+
+  github.com/hectorchanht/dawn-auth/95a949cb531567e57317b4db787e24f244ca3957:
+    resolution: {tarball: https://codeload.github.com/hectorchanht/dawn-auth/tar.gz/95a949cb531567e57317b4db787e24f244ca3957}
+    name: '@dawn-studio/auth'
+    version: 0.5.0
+    prepare: true
     requiresBuild: true
     dev: false
 

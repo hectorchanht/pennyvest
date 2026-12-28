@@ -24,7 +24,7 @@
 // 'deleted:<id>:<email>', as @dawn-studio/auth's D1 store does. A legacy id is
 // therefore adopted once only; the deleted row still owns it.
 
-import type { AccountUser, AuthStore, MagicTokenRow } from '@dawn-studio/auth';
+import type { AccountUser, AuthStore, MagicTokenRow, SessionRecord } from '@dawn-studio/auth';
 import { sql } from '@/lib/db';
 
 /** Parameterised-query executor — the seam the tests drive with a fake. */
@@ -58,8 +58,11 @@ const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS pv_auth_sessions (
      token_hash TEXT PRIMARY KEY,
      user_id TEXT NOT NULL REFERENCES pv_auth_users(id),
-     expires_at BIGINT NOT NULL
+     expires_at BIGINT NOT NULL,
+     created_at BIGINT
    )`,
+  // Databases from before sliding sessions. Epoch ms of the sign-in; NULL = issued earlier.
+  `ALTER TABLE pv_auth_sessions ADD COLUMN IF NOT EXISTS created_at BIGINT`,
   `CREATE INDEX IF NOT EXISTS idx_pv_auth_sessions_user ON pv_auth_sessions(user_id)`,
   `CREATE TABLE IF NOT EXISTS pv_auth_rate_limits (
      key TEXT PRIMARY KEY,
@@ -114,6 +117,23 @@ export function createNeonStore(exec: SqlExecutor = neonExecutor): AuthStore {
       }
     }
     return null;
+  }
+
+  async function findSession(tokenHash: string, now: number): Promise<SessionRecord | null> {
+    await ready();
+    const rows = await exec(
+      `SELECT s.user_id AS id, u.email, s.expires_at, s.created_at FROM pv_auth_sessions s
+       JOIN pv_auth_users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.expires_at > $2 AND u.deleted_at IS NULL`,
+      [tokenHash, now],
+    );
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      user: { id: String(r['id']), email: String(r['email']) },
+      expires_at: Number(r['expires_at']),
+      created_at: r['created_at'] == null ? null : Number(r['created_at']),
+    };
   }
 
   return {
@@ -216,21 +236,23 @@ export function createNeonStore(exec: SqlExecutor = neonExecutor): AuthStore {
     async insertSession(s) {
       await ready();
       await exec(
-        'INSERT INTO pv_auth_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
-        [s.token_hash, s.user_id, s.expires_at],
+        'INSERT INTO pv_auth_sessions (token_hash, user_id, expires_at, created_at) VALUES ($1, $2, $3, $4)',
+        [s.token_hash, s.user_id, s.expires_at, s.created_at],
       );
     },
 
+    findSession,
+
     async findSessionUser(tokenHash, now) {
+      return (await findSession(tokenHash, now))?.user ?? null;
+    },
+
+    async extendSession(tokenHash, expiresAt, createdAt) {
       await ready();
-      const rows = await exec(
-        `SELECT s.user_id AS id, u.email FROM pv_auth_sessions s
-         JOIN pv_auth_users u ON u.id = s.user_id
-         WHERE s.token_hash = $1 AND s.expires_at > $2 AND u.deleted_at IS NULL`,
-        [tokenHash, now],
+      await exec(
+        'UPDATE pv_auth_sessions SET expires_at = $1, created_at = $2 WHERE token_hash = $3 AND expires_at < $1',
+        [expiresAt, createdAt, tokenHash],
       );
-      const r = rows[0];
-      return r ? ({ id: String(r['id']), email: String(r['email']) } satisfies AccountUser) : null;
     },
 
     async deleteSession(tokenHash) {

@@ -19,7 +19,7 @@
     "@base-ui/react": "^1.3.0",
     "@dawn-studio/ai-cache": "github:hectorchanht/dawn-ai-cache#v0.7.0",
     "@dawn-studio/astryx-theme": "^0.1.0",
-    "@dawn-studio/auth": "^0.2.0",
+    "@dawn-studio/auth": "github:hectorchanht/dawn-auth#95a949cb531567e57317b4db787e24f244ca3957",
     "@dawn-studio/zh-convert": "github:hectorchanht/dawn-zh-convert#v0.8.2",
     "@neondatabase/serverless": "^1.0.2",
     "@stylexjs/stylex": "^0.19.2",

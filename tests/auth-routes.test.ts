@@ -87,6 +87,17 @@ describe('sign-in over HTTP', () => {
     expect(again.headers.get('set-cookie')).toBeNull();
   });
 
+  it('the boot probe renews the browser cookie, and sends none when signed out', async () => {
+    await magicLink({ email: EMAIL });
+    const cookie = cookieOf(await verifyCode({ email: EMAIL, code: codeIn(mails[0]!) }));
+    const { GET } = await import('@/app/api/auth/session/route');
+    const probe = (headers: HeadersInit) => GET(new Request(`${ORIGIN}/api/auth/session`, { headers }));
+    const renewed = (await probe({ cookie })).headers.get('set-cookie');
+    expect(renewed).toContain(cookie);
+    expect(Number(/Max-Age=(\d+)/.exec(renewed!)![1])).toBeGreaterThan(29 * 86_400);
+    expect((await probe({})).headers.get('set-cookie')).toBeNull();
+  });
+
   it('no cookie or a forged cookie → no user; logout without a session still 200', async () => {
     expect(await session()).toEqual({ user: null });
     expect(await session('pennyvest_session=forged')).toEqual({ user: null });
