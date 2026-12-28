@@ -11,6 +11,7 @@ import { getStrategyConfig } from '@/lib/strategies';
 import { DEFAULT_FREE_MODELS } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
+import { freshModules, undoFakes } from './fresh';
 
 vi.mock('server-only', () => ({}));
 const h = vi.hoisted(() => ({ db: null as unknown, generate: vi.fn(), workersAi: vi.fn() }));
@@ -31,9 +32,7 @@ let finnhubUp: boolean;
 let finnhubCalls: string[];
 
 beforeEach(() => {
-  vi.resetModules();
-  vi.useFakeTimers({ toFake: ['Date'], now: T0 });
-  for (const m of ['error', 'warn'] as const) vi.spyOn(console, m).mockImplementation(() => {});
+  freshModules(T0);
   vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
   vi.stubEnv('FINNHUB_API_KEY', 'test-key');
   h.db = db = createFakeAppDb();
@@ -53,12 +52,7 @@ beforeEach(() => {
     return Response.json(symbol ? (company[symbol] ?? []) : market);
   });
 });
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-});
+afterEach(undoFakes);
 
 const ctx = (slug: string) => ({ params: Promise.resolve({ slug }) });
 const req = (path: string) => new NextRequest(`https://pennyvest.test${path}`);

@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import { DEFAULT_FREE_MODELS, DEFAULT_WORKERS_AI_MODEL, type SiteModelList } from '@/lib/ai/models';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
 import { catalog, cfModel, isListUrl, orModel } from './fake-model-lists';
+import { freshModules, undoFakes } from './fresh';
 
 vi.mock('server-only', () => ({}));
 const h = vi.hoisted(() => ({ sql: null as unknown, aiRun: null as unknown }));
@@ -28,9 +29,7 @@ let ran: string[];
 let chat: string[];
 
 beforeEach(() => {
-  vi.resetModules();
-  vi.useFakeTimers({ toFake: ['Date'], now: T0 });
-  for (const m of ['error', 'warn'] as const) vi.spyOn(console, m).mockImplementation(() => {});
+  freshModules(T0);
   vi.stubEnv('OPENROUTER_API_KEY', SITE_KEY);
   db = createFakeAppDb();
   h.sql = db.sql;
@@ -53,12 +52,7 @@ beforeEach(() => {
     return Response.json({ error: { message: 'no route', code: 401 } }, { status: 401 });
   });
 });
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-});
+afterEach(undoFakes);
 
 const lists = async (): Promise<SiteModelList[]> => (await (await (await import('@/app/api/ai-models/route')).GET()).json()).lists;
 const pick = async (model: string) =>
