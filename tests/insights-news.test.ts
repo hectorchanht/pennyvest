@@ -238,6 +238,17 @@ describe('/api/news/[slug]/impact', () => {
     expect(h.generate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a bad entry', '{"articles":[{"n":1,"impact":"bullish","reasoning":"r1"},{"n":2,"impact":"up","reasoning":"r2"},{"n":3,"impact":"bearish","reasoning":"r3"}]}'],
+    ['an answer cut off at the token limit', '{"articles":[{"n":1,"impact":"bullish","reasoning":"r1"},{"n":3,"impact":"bearish","reasoning":"r3"},{"n":4,"impact":"neu'],
+  ])('%s loses only that article', async (_name, response) => {
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    h.workersAi.mockResolvedValue({ response });
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(await impactsOf(res)).toEqual({ 1: 'r1', 3: 'r3' });
+  });
+
   it('no model answers → an error, not a 200 with no impacts; asked again after 5 minutes', async () => {
     h.generate.mockRejectedValue(new Error('429'));
     const res = await call();

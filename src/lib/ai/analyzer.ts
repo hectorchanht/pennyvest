@@ -16,15 +16,33 @@ type CachedAnalysis = NewsAnalysis | { failed: AiPickErrorCode };
 
 const isAnalysis = (c: CachedAnalysis | undefined): c is NewsAnalysis => Boolean(c && !('failed' in c));
 
-const BatchSchema = z.object({
-  articles: z.array(
-    z.object({
-      n: z.number().describe('the article number'),
-      impact: z.enum(['bullish', 'neutral', 'bearish']),
-      reasoning: z.string().describe('one or two short sentences'),
-    })
-  ),
+const EntrySchema = z.object({
+  n: z.number().describe('the article number'),
+  impact: z.enum(['bullish', 'neutral', 'bearish']),
+  reasoning: z.string().describe('one or two short sentences'),
 });
+type Batch = { articles: z.infer<typeof EntrySchema>[] };
+
+/**
+ * Reads the answer entry by entry: one bad entry, or an answer cut off at the
+ * token limit, loses that entry and not the whole list.
+ */
+function batchOutput() {
+  const output = Output.object({ schema: z.object({ articles: z.array(EntrySchema) }) });
+  output.parseCompleteOutput = async ({ text }): Promise<Batch> => {
+    const articles = (text.match(/\{[^{}]*\}/g) ?? []).flatMap((json) => {
+      try {
+        const entry = EntrySchema.safeParse(JSON.parse(json));
+        return entry.success ? [entry.data] : [];
+      } catch {
+        return [];
+      }
+    });
+    if (articles.length === 0) throw new Error(`no usable entry in: ${text.slice(0, 500)}`);
+    return { articles };
+  };
+  return output;
+}
 
 /**
  * One AI call for all articles that have no cache entry; each article keeps its
@@ -52,14 +70,14 @@ export async function analyzeNews(
         try {
           const result = await generateAiText(
             {
-              output: Output.object({ schema: BatchSchema }),
+              output: batchOutput(),
               system: buildSystemPrompt(locale),
               prompt: buildAnalysisPrompt(missing, strategyContext, locale),
               maxOutputTokens: 280 * missing.length,
             },
             pick
           );
-          for (const { n, impact, reasoning } of (result.output as z.infer<typeof BatchSchema>).articles) {
+          for (const { n, impact, reasoning } of (result.output as Batch).articles) {
             const article = missing[n - 1];
             if (article) answers.set(keyOf(article.id), { impact, reasoning });
           }
