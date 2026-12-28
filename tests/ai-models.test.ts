@@ -169,6 +169,41 @@ describe('the daily Workers AI limit', () => {
     expect(ran).toEqual([]);
   });
 
+  it.each(['4003', '5007', '5018'])('a model Cloudflare refuses (%s) costs no calls, and its words are kept', async (code) => {
+    cloudflare = () => Response.json(catalog(cfModel(CF, 0.2, 0.3), cfModel('@cf/v/dear', 1.4, 4.4)));
+    await run(CF);
+    h.aiRun = async () => { throw new Error(`${code}: refused by Cloudflare`); };
+    for (let i = 0; i < 3; i++) {
+      await expect(run('@cf/v/dear')).rejects.toMatchObject({ code: 'model', detail: `${code}: refused by Cloudflare` });
+    }
+    expect(used()).toBe(1);
+  });
+
+  it('any other failure keeps the calls: Cloudflare may have run the model', async () => {
+    h.aiRun = async () => { throw new Error('3046: Request timeout'); };
+    await expect(run(CF)).rejects.toMatchObject({ code: 'failed' });
+    expect(used()).toBe(1);
+  });
+
+  it('a refund across midnight goes to the day that was charged', async () => {
+    vi.setSystemTime(Date.parse('2026-03-03T23:59:59Z'));
+    h.aiRun = async () => {
+      vi.setSystemTime(Date.parse('2026-03-04T00:00:01Z'));
+      throw new Error('5018: refused');
+    };
+    await expect(run(CF)).rejects.toMatchObject({ code: 'model' });
+    expect(used()).toBe(0);
+    expect(db.cache.has('budget:workers-ai:2026-03-04')).toBe(false);
+  });
+
+  it('a failed refund does not hide why the model was refused', async () => {
+    h.aiRun = async () => {
+      db.down = new Error('database is down');
+      throw new Error('5018: refused');
+    };
+    await expect(run(CF)).rejects.toMatchObject({ code: 'model', detail: '5018: refused' });
+  });
+
   it('the counter statement does the same in real Postgres', async () => {
     const pg = new PGlite();
     h.sql = async (s: TemplateStringsArray, ...p: unknown[]) =>
@@ -178,7 +213,11 @@ describe('the daily Workers AI limit', () => {
     await run('@cf/v/dear');
     await run('@cf/v/dear');
     await expect(run('@cf/v/dear')).rejects.toMatchObject({ code: 'busy' });
-    expect((await pg.query('SELECT data FROM data_cache WHERE key = $1', [BUDGET])).rows).toEqual([{ data: 24 }]);
+    const counted = async () => (await pg.query('SELECT data FROM data_cache WHERE key = $1', [BUDGET])).rows;
+    expect(await counted()).toEqual([{ data: 24 }]);
+    h.aiRun = async () => { throw new Error('5018: refused'); };
+    await expect(run(CF)).rejects.toMatchObject({ code: 'model' });
+    expect(await counted()).toEqual([{ data: 24 }]);
   }, 30_000);
 });
 

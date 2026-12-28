@@ -32,20 +32,30 @@ async function callsFor(model: string, limit: number): Promise<number> {
 /**
  * Count `calls`. Throws `busy` when they do not fit in `limit` any more (a
  * refused call is not counted), and also when the count cannot be read: no
- * count, no call.
+ * count, no call. Returns the key they were counted under.
  */
-async function takeCalls(calls: number, limit: number): Promise<void> {
+async function takeCalls(calls: number, limit: number): Promise<string> {
   if (calls > limit) throw new AiPickError('busy');
   const now = Date.now();
-  const day = new Date(now).toISOString().slice(0, 10);
+  const key = `budget:workers-ai:${new Date(now).toISOString().slice(0, 10)}`;
   const rows = await sql`
     INSERT INTO data_cache (key, data, cached_at, expires_at)
-    VALUES (${`budget:workers-ai:${day}`}, ${String(calls)}::jsonb, ${now}, ${now + 2 * 86_400_000})
+    VALUES (${key}, ${String(calls)}::jsonb, ${now}, ${now + 2 * 86_400_000})
     ON CONFLICT (key) DO UPDATE SET data = to_jsonb((data_cache.data)::int + ${calls}::int)
     WHERE (data_cache.data)::int + ${calls}::int <= ${limit}
     RETURNING data
   `;
   if (rows.length === 0) throw new AiPickError('busy');
+  return key;
+}
+
+/** Uncount calls Cloudflare refused to run. A failed refund stays in the log: the visitor must see why the model was refused. */
+async function giveBackCalls(calls: number, key: string): Promise<void> {
+  try {
+    await sql`UPDATE data_cache SET data = to_jsonb((data_cache.data)::int - ${calls}::int) WHERE key = ${key}`;
+  } catch (e) {
+    console.warn('[workers-ai] could not give the calls back:', e);
+  }
 }
 
 /** The answer text. Workers AI models reply as `response`, chat completions or Responses output. */
@@ -87,12 +97,15 @@ export async function generateWithWorkersAi(
     system += `\nReturn ONLY a JSON object, no code fences, matching this JSON schema: ${JSON.stringify(format.schema)}`;
   }
 
-  await takeCalls(await callsFor(model, dailyLimit), dailyLimit);
+  const calls = await callsFor(model, dailyLimit);
+  const countedUnder = await takeCalls(calls, dailyLimit);
   const answer = await AI.run(model, {
     messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: args.prompt }],
     max_tokens: MAX_TOKENS,
-  }).catch((e: unknown) => {
-    throw workersAiError(e);
+  }).catch(async (e: unknown) => {
+    const error = workersAiError(e);
+    if (error.code === 'model') await giveBackCalls(calls, countedUnder); // refused, so nothing was spent
+    throw error;
   });
   const text = answerText(answer);
   if (!text) throw new Error('empty answer');

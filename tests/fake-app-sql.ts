@@ -49,6 +49,11 @@ export function createFakeAppDb(
       cache.set(String(p[0]), { data, cached_at: p[2], expires_at: p[3] });
       return [{ data }];
     }
+    if (text.startsWith('UPDATE data_cache SET data = to_jsonb(')) {
+      const r = cache.get(String(p[1])); // the refund in ai/workers-ai.ts
+      if (r) r.data = Number(r.data) - Number(p[0]);
+      return [];
+    }
     if (text.startsWith('INSERT INTO data_cache')) {
       cache.set(String(p[0]), {
         data: JSON.parse(String(p[1])),
