@@ -1,8 +1,8 @@
 import 'server-only';
 import { AiPickError, aiFailure } from '@/lib/ai/errors';
 import { generateAiText } from '@/lib/ai/openrouter';
-import { WORKERS_AI_DAILY_CALLS } from '@/lib/ai/workers-ai';
-import { canAnswer, pickCacheSuffix, type AiPick, type AiPickErrorCode } from '@/lib/ai/models';
+import { callsFor, WORKERS_AI_DAILY_CALLS, WORKERS_AI_SHARED_CALLS } from '@/lib/ai/workers-ai';
+import { canAnswer, isWorkersAiModel, pickCacheSuffix, type AiPick, type AiPickErrorCode } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
 import { TTL, withCache } from './cache';
 import { lockAiAnswer } from '@/lib/ai/script-lock';
@@ -60,6 +60,14 @@ function parseInsights(text: string): StrategyInsights {
   }
   return parsed;
 }
+
+/**
+ * Only a picked Workers AI model that takes one call is asked again after a
+ * broken answer: a dear one would take up to half the shared daily limit, the
+ * default's reserve has no room for it, and an OpenRouter key may be the user's own.
+ */
+const mayRepeat = async (pick?: AiPick) =>
+  Boolean(pick && isWorkersAiModel(pick.model) && (await callsFor(pick.model, WORKERS_AI_SHARED_CALLS)) === 1);
 
 /** Do most of the sentences a reader sees hold Chinese? One Chinese title does not make an English answer readable. */
 function isChinese({ opportunities, portfolioNotes: n }: StrategyInsights): boolean {
@@ -122,14 +130,23 @@ export async function getStrategyInsights(
           locale,
         });
 
-        const ask = async (p: string) =>
-          parseInsights((await generateAiText({ prompt: p }, pick, WORKERS_AI_DAILY_CALLS)).text);
+        const ask = async (p: string) => (await generateAiText({ prompt: p }, pick, WORKERS_AI_DAILY_CALLS)).text;
+        const readable = (a: StrategyInsights) => locale !== 'zh-HK' || isChinese(a);
 
-        const answer = await ask(prompt);
-        if (locale !== 'zh-HK' || isChinese(answer)) return answer;
-        console.warn('[insights] English answer for zh-HK, asking once more');
-        const second = await ask(`${prompt}\n上一次回答用了英文，不獲接納。請以繁體中文重寫所有文字欄位。`);
-        if (isChinese(second)) return second;
+        // Two calls at most, whatever was wrong with the first answer.
+        let retryPrompt = prompt;
+        const text = await ask(prompt);
+        try {
+          const answer = parseInsights(text);
+          if (readable(answer)) return answer;
+          console.warn('[insights] English answer for zh-HK, asking once more');
+          retryPrompt = `${prompt}\n上一次回答用了英文，不獲接納。請以繁體中文重寫所有文字欄位。`;
+        } catch (e) {
+          if (!(await mayRepeat(pick))) throw e;
+          console.warn(`[insights] ${pick?.model} wrote broken JSON (${text.length} characters), asking once more:`, e);
+        }
+        const second = parseInsights(await ask(retryPrompt));
+        if (readable(second)) return second;
         throw new AiPickError('failed');
       } catch (e) {
         const { code, message } = aiFailure(e);

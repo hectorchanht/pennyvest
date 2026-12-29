@@ -10,6 +10,7 @@ import { NextRequest } from 'next/server';
 import { getStrategyConfig } from '@/lib/strategies';
 import { DEFAULT_FREE_MODELS } from '@/lib/ai/models';
 import { buildInsightsPrompt } from '@/lib/ai/insights-prompt';
+import { catalog, cfModel, isListUrl } from './fake-model-lists';
 import { createFakeAppDb, type FakeAppDb } from './fake-app-sql';
 import { freshModules, undoFakes } from './fresh';
 
@@ -347,6 +348,50 @@ describe('/api/insights/[slug]', () => {
     await call('junk-1');
     await call('junk-2');
     expect(h.generate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a picked Cloudflare model that writes broken JSON', () => {
+    // As seen live on 2026-12-29 from glm-4.7-flash: complete, but a brace is missing.
+    const BROKEN = JSON.stringify(GOOD).replace('}]', ']');
+    const CHEAP = '@cf/zai-org/glm-4.7-flash';
+    const DEAR = '@cf/zai-org/glm-5.3';
+    const answers = (...texts: string[]) => texts.forEach((response) => h.workersAi.mockResolvedValueOnce({ response }));
+    const ask = async (model: string, locale = 'en') => {
+      const res = await get(`${locale}&model=${encodeURIComponent(model)}`);
+      return [res.status, await res.json()];
+    };
+    beforeEach(() => {
+      const other = globalThis.fetch;
+      vi.stubGlobal('fetch', async (raw: string) =>
+        isListUrl(new URL(raw)) ? Response.json(catalog(cfModel(CHEAP, 0.06, 0.4), cfModel(DEAR, 1.4, 4.4))) : other(raw));
+    });
+
+    it('is asked once more, and the good answer is cached', async () => {
+      answers(BROKEN, JSON.stringify(GOOD));
+      expect(await ask(CHEAP)).toMatchObject([200, { data: GOOD }]);
+      expect(await ask(CHEAP)).toMatchObject([200, { data: GOOD }]);
+      expect(h.workersAi).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([['broken twice', 'en', BROKEN], ['broken, then English for zh-HK', 'zh-HK', JSON.stringify(GOOD)]])(
+      '%s → an error after two calls', async (_name, locale, second) => {
+        answers(BROKEN, second, JSON.stringify(GOOD));
+        expect(await ask(CHEAP, locale)).toMatchObject([502, { code: 'failed' }]);
+        expect(h.workersAi).toHaveBeenCalledTimes(2);
+      });
+
+    it('a dear model is not asked again', async () => {
+      answers(BROKEN, JSON.stringify(GOOD));
+      expect(await ask(DEAR)).toMatchObject([502, { code: 'failed' }]);
+      expect(h.workersAi).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('the default is not asked again: its reserve has no room for it', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    h.workersAi.mockResolvedValue({ response: '{"opportunities":[{]}' });
+    expect((await get()).status).toBe(502);
+    expect(h.workersAi).toHaveBeenCalledTimes(1);
   });
 
   describe('zh-HK', () => {

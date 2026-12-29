@@ -24,7 +24,7 @@ export const WORKERS_AI_DAILY_CALLS = 40;
 export const WORKERS_AI_SHARED_CALLS = 28;
 
 /** What one answer of `model` takes from the limit. Not known = everything, except for the default. */
-async function callsFor(model: string, limit: number): Promise<number> {
+export async function callsFor(model: string, limit: number): Promise<number> {
   const listed = await liveModels('workers-ai').catch(() => []);
   return listed.find((m) => m.id === model)?.calls ?? (model === DEFAULT_WORKERS_AI_MODEL ? 1 : limit);
 }
