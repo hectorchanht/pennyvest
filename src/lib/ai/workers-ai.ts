@@ -74,6 +74,17 @@ export function answerText(out: unknown): string {
   return typeof text === 'string' ? text.trim() : JSON.stringify(text);
 }
 
+/**
+ * Asks a picked model to think little or not at all: thinking counts in
+ * MAX_TOKENS, and glm-4.7-flash used all of it before its answer was complete.
+ * Each model reads the parameter it knows. Mistral models refuse the second
+ * one and do not think; the default answers well as it is.
+ */
+const lessThinking = (model: string) =>
+  model === DEFAULT_WORKERS_AI_MODEL || model.startsWith('@cf/mistralai/')
+    ? {}
+    : { reasoning_effort: 'low', chat_template_kwargs: { enable_thinking: false } };
+
 /** The binding's error, e.g. "5018: This account is not allowed to access this model". It holds no key. */
 function workersAiError(e: unknown): AiPickError {
   const message = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -102,6 +113,7 @@ export async function generateWithWorkersAi(
   const answer = await AI.run(model, {
     messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: args.prompt }],
     max_tokens: MAX_TOKENS,
+    ...lessThinking(model),
   }).catch(async (e: unknown) => {
     const error = workersAiError(e);
     if (error.code === 'model') await giveBackCalls(calls, countedUnder); // refused, so nothing was spent

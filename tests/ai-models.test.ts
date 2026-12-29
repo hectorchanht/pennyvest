@@ -141,6 +141,23 @@ describe('the default', () => {
   });
 });
 
+it('a picked model that would think past the token limit still answers', async () => {
+  // As seen live on 2026-12-29: glm-4.7-flash was cut off while thinking; Mistral refuses `chat_template_kwargs`.
+  h.aiRun = async (model: string, input: { chat_template_kwargs?: { enable_thinking?: boolean } }) => {
+    if (model.startsWith('@cf/mistralai/')) {
+      if (input.chat_template_kwargs) throw new Error('8007: chat_template is not supported for Mistral tokenizers.');
+      return { response: 'ok' };
+    }
+    const thinks = input.chat_template_kwargs?.enable_thinking !== false;
+    return { choices: [{ finish_reason: thinks ? 'length' : 'stop', message: { content: thinks ? null : 'ok' } }] };
+  };
+  const { generateWithWorkersAi } = await import('@/lib/ai/workers-ai');
+  for (const model of ['@cf/zai-org/glm-4.7-flash', '@cf/mistralai/mistral-small-3.1-24b-instruct']) {
+    cloudflare = () => Response.json(catalog(cfModel('@cf/zai-org/glm-4.7-flash', 0.06, 0.4), cfModel('@cf/mistralai/mistral-small-3.1-24b-instruct', 0.35, 0.56)));
+    expect((await generateWithWorkersAi(model, { prompt: 'p' })).text).toBe('ok');
+  }
+});
+
 describe('the daily Workers AI limit', () => {
   const run = async (model: string) => (await import('@/lib/ai/workers-ai')).generateWithWorkersAi(model, { prompt: 'p' });
   const used = () => Number(db.cache.get(BUDGET)?.data ?? 0);
