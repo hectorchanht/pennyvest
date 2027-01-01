@@ -52,10 +52,6 @@ export function initAnalytics(): void {
   initialized = true;
 }
 
-export function isAnalyticsReady(): boolean {
-  return initialized;
-}
-
 /**
  * Fire a custom event. No-op if analytics hasn't initialized (e.g. SSR or
  * before the provider mounts) — never throws.
