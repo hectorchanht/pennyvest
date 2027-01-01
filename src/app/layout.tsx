@@ -23,6 +23,8 @@ export default function RootLayout({
     <html suppressHydrationWarning className={`${inter.variable} ${notoSansTC.variable}`}>
       <head>
         <meta name="color-scheme" content="light dark" />
+        <link rel="manifest" href="/site.webmanifest" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         {/* eslint-disable-next-line @next/next/no-sync-scripts -- it has to run before the app reads its language */}
         <script src="https://dawnstudio.app/lib/dawn-lang/v1/dawn-lang.js" data-langs="en,zh-HK" />
         <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme:dark)').matches);if(d)document.documentElement.classList.add('dark');var cs=document.querySelector('meta[name="color-scheme"]');if(cs&&(t==='dark'||t==='light'))cs.content=t;var m=location.pathname.match(/^\\/(zh-HK|zh)/);document.documentElement.lang=m?'zh-HK':'en';})();` }} />
