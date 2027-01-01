@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
+import HtmlLang from '@/components/layout/HtmlLang';
 import Header from '@/components/layout/Header';
 import MobileTabBar from '@/components/layout/MobileTabBar';
 import Footer from '@/components/layout/Footer';
@@ -67,6 +68,7 @@ export default async function LocaleLayout({ children, params }: Props) {
 
   return (
     <NextIntlClientProvider>
+      <HtmlLang locale={locale} />
       <PostHogProvider locale={locale}>
         <Header />
         <main className="min-h-screen pt-16">{children}</main>

@@ -12,6 +12,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // next-intl imports 'next/server' without its extension; node alone cannot resolve that.
+    server: { deps: { inline: ['next-intl'] } },
     env: {
       DATABASE_URL: 'postgres://test:test@localhost:5432/test',
     },
