@@ -71,7 +71,7 @@ export default async function LocaleLayout({ children, params }: Props) {
       <HtmlLang locale={locale} />
       <PostHogProvider locale={locale}>
         <Header />
-        <main className="min-h-screen pt-16">{children}</main>
+        <main className="min-h-[calc(100vh-4rem)]">{children}</main>
         <Footer />
         <MobileTabBar />
       </PostHogProvider>

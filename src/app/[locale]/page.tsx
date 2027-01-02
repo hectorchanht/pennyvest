@@ -45,7 +45,7 @@ export default async function HomePage({ params }: Props) {
   };
 
   return (
-    <div className="-mt-16">
+    <div>
       <SponsoredStrip />
       <HeroSection {...heroProps} />
       <div className="max-w-6xl mx-auto px-4 pb-16">

@@ -23,6 +23,9 @@ dependencies:
   '@dawn-studio/auth':
     specifier: github:hectorchanht/dawn-auth#95a949cb531567e57317b4db787e24f244ca3957
     version: github.com/hectorchanht/dawn-auth/95a949cb531567e57317b4db787e24f244ca3957
+  '@dawn-studio/scroll-reveal-nav':
+    specifier: ^0.1.1
+    version: 0.1.1
   '@dawn-studio/zh-convert':
     specifier: github:hectorchanht/dawn-zh-convert#v0.8.2
     version: github.com/hectorchanht/dawn-zh-convert/cbfde68cf39270924f56d1630bdbf02935f54ff5
@@ -1950,6 +1953,10 @@ packages:
 
   /@dawn-studio/astryx-theme@0.1.0:
     resolution: {integrity: sha512-RgzfkNUa/MNIjaSlVSp/aEEnQhyUEG4uo/9nmLnK+KSBK0BiIV0P8XBLtbQtcF3IlqTAnu2YL71z5cZ2OCagwA==}
+    dev: false
+
+  /@dawn-studio/scroll-reveal-nav@0.1.1:
+    resolution: {integrity: sha512-4aOK2a2MIxGsKm2qd5rUPKFNuuSvquxvt1AUd9KW/RWZaJCyooy91HBfNHsB3NQ7qTsTxhdrv+vg8UCroUvCuA==}
     dev: false
 
   /@deno/shim-deno-test@0.5.0:

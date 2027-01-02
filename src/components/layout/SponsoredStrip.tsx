@@ -42,7 +42,7 @@ export default function SponsoredStrip() {
   const links = getActiveReferralLinks();
 
   return (
-    <div className="pt-16">
+    <div>
       <div className="border-b border-border/60">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-nowrap items-center gap-2 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

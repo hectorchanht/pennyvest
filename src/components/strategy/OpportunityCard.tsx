@@ -46,8 +46,9 @@ export default function OpportunityCard({ data, labels }: OpportunityCardProps) 
   return (
     <Card className="flex flex-col">
       <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-semibold text-text-primary flex-1">{data.title}</h3>
+        {/* conv-763: the badge stands beside the title only while it leaves it 3/5 of the row, else it goes under it */}
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5">
+          <h3 className="text-base font-semibold text-text-primary min-w-0 grow basis-3/5">{data.title}</h3>
           <Badge className={`${confidenceClass} shrink-0 text-xs`}>
             {labels.confidence} {data.confidence}/10
           </Badge>

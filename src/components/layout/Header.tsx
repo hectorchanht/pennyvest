@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
+import { scrollRevealNav } from '@dawn-studio/scroll-reveal-nav';
 import { Link } from '@/i18n/navigation';
-import { cn } from '@/lib/utils';
 import { Bitcoin, ClipboardList, Cpu, Factory, Gem, LogIn, LogOut, Users } from 'lucide-react';
 import { authClient } from '@/lib/auth/client';
 import { IconButton } from '@astryxdesign/core';
@@ -11,28 +11,28 @@ import AstryxScope from '@/components/astryx/AstryxScope';
 import LanguageSwitcher from './LanguageSwitcher';
 import ThemeToggle from './ThemeToggle';
 
+// conv-763: the header sits in the page flow and leaves with the scroll; any scroll up brings it back.
+// The shared nav adds srn-floating while it is back. Its nav.css is left out: that one clips the menus.
+// Keep this a constant: a className that changes would make React drop srn-floating.
+const BAR =
+  'relative z-50 border-b border-transparent [&.srn-floating]:fixed [&.srn-floating]:inset-x-0 [&.srn-floating]:top-0 [&.srn-floating]:border-border [&.srn-floating]:bg-background/95 [&.srn-floating]:backdrop-blur-sm';
+
 export default function Header() {
   const t = useTranslations('navigation');
   const tAuth = useTranslations('auth');
-  const [scrolled, setScrolled] = useState(false);
+  const barRef = useRef<HTMLElement>(null);
   const session = authClient.useSession();
 
   useEffect(() => {
-    function handleScroll() {
-      setScrolled(window.scrollY > 80);
-    }
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    if (!barRef.current) return;
+    const nav = scrollRevealNav(barRef.current);
+    return () => nav.destroy();
   }, []);
 
   return (
     <header
-      className={cn(
-        'fixed top-0 left-0 right-0 z-50 transition-colors duration-300',
-        scrolled
-          ? 'bg-background/95 backdrop-blur-sm border-b border-border'
-          : 'bg-transparent'
-      )}
+      ref={barRef}
+      className={BAR}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
